@@ -40,8 +40,9 @@ class Lsp4ijImportAllowlistTest {
     /**
      * Deliberately hand-written -- see {@link #thisTestDoesNotDeriveTheAllowlistFromTheScan()}.
      * Sixteen files, each mapped to the simple vendor symbols it references. The four in
-     * {@code debug/} use LSP4IJ's DAP API, which LSP4IJ marks experimental as a whole; their
-     * members are pinned by {@code Lsp4ijDapCouplingCanaryTest}.
+     * {@code debug/} use LSP4IJ's DAP API, which LSP4IJ's guide calls experimental (in the
+     * 0.30.1 class files only {@code DebugAdapterDescriptorFactory} is marked); their members are
+     * pinned by {@code Lsp4ijDapCouplingCanaryTest}.
      */
     private static final Map<String, Set<String>> ALLOWLIST = Map.ofEntries(
         Map.entry("com/basis/bbj/intellij/actions/BbjRunActionBase.java", Set.of("ServerStatus")),
@@ -182,7 +183,7 @@ class Lsp4ijImportAllowlistTest {
     }
 
     @Test
-    void theCouplingSurfaceIsExactlyTheTwelveFilesInTheAllowlist() {
+    void theCouplingSurfaceIsExactlyTheFilesInTheAllowlist() {
         Map<String, Set<String>> scanned = scanMainSources();
 
         Set<String> unexpected = new HashSet<>(scanned.keySet());
@@ -260,6 +261,6 @@ class Lsp4ijImportAllowlistTest {
         // test's own source, never assembled from scanMainSources()'s return value. This test
         // exists only to document that invariant for the acceptance-criteria grep, since a purely
         // structural property cannot be asserted with a runtime check without contradicting itself.
-        assertEquals(12, ALLOWLIST.size());
+        assertEquals(16, ALLOWLIST.size());
     }
 }
