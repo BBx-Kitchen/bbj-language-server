@@ -30,7 +30,9 @@ dependencies {
         // 2025.3 = the sinceBuild below: compile and runIde on the oldest supported release.
         // intellijIdea = the unified IntelliJ IDEA (Community is no longer published for plugin
         // builds: idea:ideaIC:2025.3 does not resolve).
-        intellijIdea("2025.3")
+        // The newest 2025.3 patch: users run the patched release. 2025.3.0 logged errors from
+        // its bundled Kubernetes plugin at project open; 2025.3.6.3 did not (2026-11-27).
+        intellijIdea("2025.3.6.3")
         bundledPlugin("org.jetbrains.plugins.textmate")
         // The spellchecker (BbjSpellcheckingStrategy) is an IDE module since 2025.x, not core.
         bundledModule("intellij.spellchecker")
