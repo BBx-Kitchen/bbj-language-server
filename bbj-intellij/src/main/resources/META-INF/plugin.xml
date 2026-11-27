@@ -151,6 +151,7 @@
             <reference ref="bbj.runGui"/>
             <reference ref="bbj.runBui"/>
             <reference ref="bbj.runDwc"/>
+            <reference ref="bbj.debug"/>
             <add-to-group group-id="ProjectViewPopupMenu" anchor="before" relative-to-action="$Cut"/>
         </group>
     </actions>
