@@ -6,11 +6,14 @@ import com.intellij.execution.configurations.RunConfigurationOptions;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.openapi.fileTypes.FileType;
+import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.options.SettingsEditor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.redhat.devtools.lsp4ij.dap.DAPDebugProcess;
 import com.redhat.devtools.lsp4ij.dap.DebugAdapterManager;
 import com.redhat.devtools.lsp4ij.dap.DebugMode;
+import com.redhat.devtools.lsp4ij.dap.client.DAPClient;
 import com.redhat.devtools.lsp4ij.dap.configurations.DAPRunConfigurationBase;
 import com.redhat.devtools.lsp4ij.dap.configurations.DAPRunConfigurationOptionsBase;
 import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition;
@@ -18,6 +21,7 @@ import com.redhat.devtools.lsp4ij.dap.descriptors.DAPProcessTerminatedListener;
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor;
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptorFactory;
 import com.redhat.devtools.lsp4ij.dap.descriptors.ServerReadyConfig;
+import com.redhat.devtools.lsp4ij.settings.ServerTrace;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Constructor;
@@ -25,6 +29,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static com.basis.bbj.intellij.lsp.Lsp4ijClassFileMarkers.EXPERIMENTAL_DESCRIPTOR;
 import static com.basis.bbj.intellij.lsp.Lsp4ijClassFileMarkers.referencesAnnotation;
@@ -36,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Reflective signature canaries for every LSP4IJ DAP member the {@code debug} package overrides
  * or calls ({@code BbjDebugAdapterDescriptorFactory}, {@code BbjDebugAdapterDescriptor},
- * {@code BbjDebugRunConfiguration}, {@code BbjDebugRunConfigurationOptions}). Each lookup names
+ * {@code BbjDebugRunConfiguration}, {@code BbjDebugRunConfigurationOptions}, {@code BbjDapClient}). Each lookup names
  * exact parameter and return types, so a signature change in a new LSP4IJ fails here, not in a
  * live debug session. Measured against the LSP4IJ 0.30.1 jar pinned in {@code build.gradle.kts}.
  * <p>
@@ -137,6 +142,30 @@ class Lsp4ijDapCouplingCanaryTest {
         assertTrue(RunConfigurationOptions.class.isAssignableFrom(DAPRunConfigurationOptionsBase.class));
         assertTrue(Modifier.isPublic(DAPRunConfigurationOptionsBase.class.getConstructor().getModifiers()));
         assertFalse(Modifier.isFinal(DAPRunConfigurationOptionsBase.class.getModifiers()));
+    }
+
+    /**
+     * DWC/BUI: {@code BbjDebugAdapterDescriptor.createClient} returns {@code BbjDapClient}, which
+     * chains the browser onto {@code connectToServer}. The chaining relies on LSP4IJ completing
+     * that future after the {@code launch} and {@code configurationDone} responses (0.30.1,
+     * {@code CompletableFuture.allOf} in {@code DAPClient.initialize}); a reflective check cannot
+     * see that, so a changed signature here means re-checking it in the source.
+     */
+    @Test
+    void theClientMembersTheBbjDapClientUsesStillExist() throws Exception {
+        assertFalse(Modifier.isFinal(DAPClient.class.getModifiers()), "DAPClient must stay subclassable");
+        Constructor<DAPClient> ctor = DAPClient.class.getConstructor(DAPDebugProcess.class, Map.class,
+            boolean.class, DebugMode.class, ServerTrace.class, DAPClient.class);
+        assertTrue(Modifier.isPublic(ctor.getModifiers()));
+        assertOverridable(DAPClient.class, "connectToServer", CompletableFuture.class, ProgressIndicator.class);
+
+        assertOverridable(DebugAdapterDescriptor.class, "createClient", DAPClient.class, DAPDebugProcess.class,
+            Map.class, boolean.class, DebugMode.class, ServerTrace.class, DAPClient.class);
+
+        for (Class<?> type : new Class<?>[] {DAPClient.class, DAPDebugProcess.class, ServerTrace.class}) {
+            assertFalse(referencesAnnotation(type, EXPERIMENTAL_DESCRIPTOR),
+                type.getSimpleName() + " is now marked experimental -- re-audit BbjDapClient");
+        }
     }
 
     @Test

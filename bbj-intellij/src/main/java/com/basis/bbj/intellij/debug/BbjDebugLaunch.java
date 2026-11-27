@@ -119,6 +119,22 @@ public final class BbjDebugLaunch {
         return p;
     }
 
+    /**
+     * The URL the browser opens for a DWC/BUI session: the app's URL from Enterprise Manager with
+     * {@code bbjdebug=<token>} added as a query parameter (after {@code ?}, or {@code &} if the
+     * URL has a query already). A {@code #fragment} stays at the end.
+     */
+    public static @NotNull String browserUrl(@NotNull String appUrl, @NotNull String debugToken) {
+        String url = appUrl.trim();
+        String fragment = "";
+        int hash = url.indexOf('#');
+        if (hash >= 0) {
+            fragment = url.substring(hash);
+            url = url.substring(0, hash);
+        }
+        return url + (url.contains("?") ? "&" : "?") + "bbjdebug=" + debugToken + fragment;
+    }
+
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s;
     }

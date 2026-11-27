@@ -65,4 +65,22 @@ class BbjDebugLaunchTest {
         assertNull(new BbjDebugLaunch("/p/a.bbj", List.of(), null, null, false, Console.WINDOW, Client.BBJ)
             .debugToken());
     }
+
+    private static final String TOKEN = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+
+    @Test
+    void theBrowserUrlAddsTheTokenAsTheFirstQueryParameter() {
+        assertEquals("http://localhost:8888/webapp/hello?bbjdebug=" + TOKEN,
+            BbjDebugLaunch.browserUrl("http://localhost:8888/webapp/hello", TOKEN));
+        assertEquals("http://localhost:8888/apps/hello?bbjdebug=" + TOKEN,
+            BbjDebugLaunch.browserUrl(" http://localhost:8888/apps/hello ", TOKEN));
+    }
+
+    @Test
+    void theBrowserUrlKeepsAnExistingQueryAndFragment() {
+        assertEquals("http://h/webapp/hello?lang=de&bbjdebug=" + TOKEN,
+            BbjDebugLaunch.browserUrl("http://h/webapp/hello?lang=de", TOKEN));
+        assertEquals("http://h/webapp/hello?bbjdebug=" + TOKEN + "#top",
+            BbjDebugLaunch.browserUrl("http://h/webapp/hello#top", TOKEN));
+    }
 }

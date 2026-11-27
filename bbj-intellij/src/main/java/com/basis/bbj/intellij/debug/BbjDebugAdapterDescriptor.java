@@ -14,11 +14,14 @@ import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.util.execution.ParametersListUtil;
+import com.redhat.devtools.lsp4ij.dap.DAPDebugProcess;
 import com.redhat.devtools.lsp4ij.dap.DebugMode;
+import com.redhat.devtools.lsp4ij.dap.client.DAPClient;
 import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition;
 import com.redhat.devtools.lsp4ij.dap.descriptors.DAPProcessTerminatedListener;
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor;
 import com.redhat.devtools.lsp4ij.dap.descriptors.ServerReadyConfig;
+import com.redhat.devtools.lsp4ij.settings.ServerTrace;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -132,6 +135,24 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
     @Override
     public boolean isDebuggableFile(@NotNull VirtualFile file, @NotNull Project project) {
         return file.getFileType() == BbjFileType.INSTANCE;
+    }
+
+    /**
+     * A DWC or BUI session gets {@link BbjDapClient}, which opens the browser once the server
+     * waits for it. Everything else, child sessions ({@code parentClient != null}) included,
+     * gets LSP4IJ's own client.
+     */
+    @Override
+    public @NotNull DAPClient createClient(@NotNull DAPDebugProcess debugProcess,
+                                           @NotNull Map<String, Object> dapParameters, boolean isDebug,
+                                           @NotNull DebugMode debugMode, @NotNull ServerTrace serverTrace,
+                                           @Nullable DAPClient parentClient) {
+        if (parentClient == null && m_launch != null && m_launch.client().isWeb()) {
+            String appUrl = ((BbjDebugRunConfigurationOptions) options).getAppUrl();
+            return new BbjDapClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace,
+                BbjDebugLaunch.browserUrl(appUrl, m_launch.debugToken()));
+        }
+        return super.createClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient);
     }
 
     /** The launch of this session; for DWC/BUI it carries the token the browser URL needs. */

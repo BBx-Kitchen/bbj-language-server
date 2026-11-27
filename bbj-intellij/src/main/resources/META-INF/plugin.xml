@@ -58,6 +58,16 @@
             <keyboard-shortcut keymap="$default" first-keystroke="alt D"/>
         </action>
 
+        <!-- BBj debugger: debug the current file through the DAP server in BBjServices.
+             No keyboard shortcut yet (to decide). -->
+        <action id="bbj.debug"
+                class="com.basis.bbj.intellij.debug.BbjDebugAction"
+                text="Debug As BBj Program"
+                description="Debug current BBj file as a SysConsole/GUI program through BBjServices"
+                icon="AllIcons.Actions.StartDebugger">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="bbj.runDwc"/>
+        </action>
+
         <!-- BBj Visual Composers (#426 / #430 / #633) -->
         <action id="bbj.composeMsgbox"
                 class="com.basis.bbj.intellij.actions.BbjComposeMsgboxAction"
