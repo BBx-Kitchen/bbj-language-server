@@ -6,6 +6,7 @@ import com.intellij.execution.configurations.RunConfiguration;
 import com.intellij.execution.configurations.RuntimeConfigurationError;
 import com.intellij.execution.configurations.RuntimeConfigurationException;
 import com.intellij.execution.executors.DefaultDebugExecutor;
+import com.intellij.execution.runners.RunConfigurationWithSuppressedDefaultRunAction;
 import com.intellij.openapi.options.SettingsEditor;
 import com.intellij.openapi.project.Project;
 import com.redhat.devtools.lsp4ij.dap.DebugAdapterManager;
@@ -23,8 +24,14 @@ import java.nio.file.Path;
  * Debug only: the Run executor would send {@code launch} with {@code noDebug: true}, which the
  * BBj DAP server does not honour yet, so a "Run" would still stop at breakpoints. Running stays
  * with the existing "Run As BBj/BUI/DWC Program" actions.
+ * <p>
+ * {@link #canRun} keeps LSP4IJ's runner to Debug, but IntelliJ's fallback
+ * {@code DefaultRunProgramRunner} takes every configuration for Run unless it carries
+ * {@link RunConfigurationWithSuppressedDefaultRunAction}. Without the marker, Run was offered and
+ * started an empty session that never connected and never ended (seen in runIde, 2026-11-27).
  */
-public class BbjDebugRunConfiguration extends DAPRunConfigurationBase<BbjDebugRunConfigurationOptions> {
+public class BbjDebugRunConfiguration extends DAPRunConfigurationBase<BbjDebugRunConfigurationOptions>
+        implements RunConfigurationWithSuppressedDefaultRunAction {
 
     protected BbjDebugRunConfiguration(@NotNull Project project, @NotNull ConfigurationFactory factory,
                                        @NotNull String name) {
