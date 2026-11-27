@@ -4,14 +4,16 @@ import com.basis.bbj.intellij.BbjIcons;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
-import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.vfs.VirtualFile;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Tools menu action to restart the BBj language server.
- * Visible and enabled only when a BBj file is focused in the editor.
+ * Tools menu action to restart the BBj language server of the project.
+ * <p>
+ * Visible and enabled whenever a project is open. It acts on the project's server, not on a
+ * file, so it does not depend on which component has the focus (it used to hide while the focus
+ * was in a tool window such as the debugger). It does not depend on the server state either: a
+ * restart is needed most when the server has crashed or hangs.
  */
 public final class BbjRestartServerAction extends AnAction {
 
@@ -30,19 +32,10 @@ public final class BbjRestartServerAction extends AnAction {
 
     @Override
     public void update(@NotNull AnActionEvent e) {
-        Project project = e.getProject();
-        VirtualFile file = e.getData(CommonDataKeys.VIRTUAL_FILE);
-
-        boolean isBbjFile = false;
-        if (file != null) {
-            String ext = file.getExtension();
-            isBbjFile = ext != null && (ext.equals("bbj") || ext.equals("bbl") || ext.equals("bbjt") || ext.equals("src"));
-        }
-
-        e.getPresentation().setEnabledAndVisible(project != null && isBbjFile);
+        e.getPresentation().setEnabledAndVisible(e.getProject() != null);
     }
 
-    /** update() only reads the data context, so it runs off the EDT, like the other BBj actions. */
+    /** update() only reads the project from the data context, so it runs off the EDT. */
     @Override
     public @NotNull ActionUpdateThread getActionUpdateThread() {
         return ActionUpdateThread.BGT;
