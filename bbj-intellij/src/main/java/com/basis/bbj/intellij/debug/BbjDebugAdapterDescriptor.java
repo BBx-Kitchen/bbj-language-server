@@ -49,13 +49,34 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         super(options, environment, serverDefinition);
     }
 
+    /** Set when {@link #prepare()} failed inside {@link #getServerReadyConfig}, which cannot throw it. */
+    private ExecutionException m_prepareError;
+
     /**
-     * Checks everything a launch needs and fails with a message the user can act on: BBj home,
-     * the DAP server switched on, reachable, and its secret readable. LSP4IJ itself would retry
-     * an unreachable port without a pause and without a message.
+     * Fails with the message from {@link #prepare()} if a launch is not possible. LSP4IJ
+     * ({@code DAPCommandLineState.startProcess}, 0.30.1) calls {@link #getServerReadyConfig}
+     * first and this method second, so the checks usually ran already.
      */
     @Override
     public ProcessHandler startServer() throws ExecutionException {
+        prepare();
+        ProcessHandler handler = new NopProcessHandler();
+        DAPProcessTerminatedListener.attach(handler);
+        return handler;
+    }
+
+    /**
+     * Checks everything a launch needs, once, and fails with a message the user can act on: BBj
+     * home, the DAP server switched on, reachable, and its secret readable. LSP4IJ itself would
+     * retry an unreachable port without a pause and without a message.
+     */
+    private void prepare() throws ExecutionException {
+        if (m_prepareError != null) {
+            throw m_prepareError;
+        }
+        if (m_parameters != null) {
+            return;
+        }
         Path home = bbjHome();
         try {
             m_endpoint = BbjDapEndpoint.fromBbjHome(home);
@@ -76,10 +97,6 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         String secret = readSecret(home);
         m_launch = createLaunch();
         m_parameters = m_launch.toDapParameters(secret);
-
-        ProcessHandler handler = new NopProcessHandler();
-        DAPProcessTerminatedListener.attach(handler);
-        return handler;
     }
 
     @Override
@@ -92,6 +109,13 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     @Override
     public @NotNull ServerReadyConfig getServerReadyConfig(@NotNull DebugMode debugMode) {
+        try {
+            prepare();
+        } catch (ExecutionException e) {
+            // Reported by startServer(), which LSP4IJ calls next and which may throw it.
+            m_prepareError = e;
+            return new ServerReadyConfig("127.0.0.1", 0);
+        }
         return new ServerReadyConfig(m_endpoint.host(), m_endpoint.port());
     }
 
