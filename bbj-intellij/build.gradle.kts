@@ -9,10 +9,12 @@ group = "com.basis.bbj"
 version = providers.gradleProperty("version").getOrElse("0.1.0")
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    // Java 21: the IntelliJ 2025.3 platform classes are Java 21 class files, and every
+    // supported IntelliJ runs on Java 21. The foojay resolver provisions it.
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
     toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+        languageVersion = JavaLanguageVersion.of(21)
     }
 }
 
@@ -25,9 +27,13 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        // 2024.3.2 = the sinceBuild below: compile and runIde on the oldest supported release.
-        intellijIdeaCommunity("2024.3.2")
+        // 2025.3 = the sinceBuild below: compile and runIde on the oldest supported release.
+        // intellijIdea = the unified IntelliJ IDEA (Community is no longer published for plugin
+        // builds: idea:ideaIC:2025.3 does not resolve).
+        intellijIdea("2025.3")
         bundledPlugin("org.jetbrains.plugins.textmate")
+        // The spellchecker (BbjSpellcheckingStrategy) is an IDE module since 2025.x, not core.
+        bundledModule("intellij.spellchecker")
         // The plugin descriptor cannot constrain the version of a dependency plugin the IDE
         // resolves at run time (no version attribute exists on <depends>), so this pin decides
         // only what the code compiles and tests against. Tracking the Marketplace's current
@@ -78,13 +84,12 @@ intellijPlatform {
         """.trimIndent()
 
         ideaVersion {
-            // 243.23654 = IntelliJ 2024.3.2. Older releases (2024.2 to 2024.2.5, 2024.3 to
-            // 2024.3.1.1) show "IDE error occurred" at every start: their JavaVersion.parse rejects
-            // Java 25 and later (MAX_ACCEPTED_VERSION = 25), which the Gradle/Java compatibility
-            // table that IntelliJ downloads from JetBrains now lists (GradleJvmSupportMatrix).
-            // Fixed in IDEA-364446 (2024.2.6 and 2024.3.2); a single sinceBuild cannot keep
-            // 2024.2.6 without also admitting 2024.3.0 to 2024.3.1.1. Kevin, 2026-11-27.
-            sinceBuild = "243.23654"
+            // 253 = IntelliJ 2025.3: about the last year of releases (2025.3, 2026.1, 2026.2,
+            // 2026.3 in November 2026). Kevin, 2026-11-27. The former minimum, 2024.2, also
+            // admitted releases that show "IDE error occurred" at every start (2024.2 to 2024.2.5,
+            // 2024.3 to 2024.3.1.1: JavaVersion.parse rejects Java 25+, which the Gradle/Java table
+            // IntelliJ downloads from JetBrains now lists; fixed by JetBrains in IDEA-364446).
+            sinceBuild = "253"
             untilBuild = provider { null }
         }
     }

@@ -111,7 +111,7 @@ Take the full tour:
 - BBj 26.03 or higher for live compiler diagnostics (an earlier BBj keeps the save-time compiler
   check)
 - Visual Studio Code 1.101.0 or higher
-- IntelliJ IDEA 2024.3.2 or higher (Community or Ultimate), plus Node.js 22 or higher
+- IntelliJ IDEA 2025.3 or higher, plus Node.js 22 or higher
   (auto-detected from PATH, or auto-downloaded by the plugin)
 
 See the Getting Started guides for
