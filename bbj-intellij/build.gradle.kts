@@ -25,7 +25,8 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        intellijIdeaCommunity("2024.2")
+        // 2024.3.2 = the sinceBuild below: compile and runIde on the oldest supported release.
+        intellijIdeaCommunity("2024.3.2")
         bundledPlugin("org.jetbrains.plugins.textmate")
         // The plugin descriptor cannot constrain the version of a dependency plugin the IDE
         // resolves at run time (no version attribute exists on <depends>), so this pin decides
@@ -39,6 +40,9 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // IntelliJ 2024.3 and later start the test JVM with classes that reference JUnit 4
+    // (org.junit.runners.model.Statement); without it no test starts. Runtime only.
+    testRuntimeOnly("junit:junit:4.13.2")
 }
 
 tasks.withType<Test>().configureEach {
@@ -74,7 +78,13 @@ intellijPlatform {
         """.trimIndent()
 
         ideaVersion {
-            sinceBuild = "242"
+            // 243.23654 = IntelliJ 2024.3.2. Older releases (2024.2 to 2024.2.5, 2024.3 to
+            // 2024.3.1.1) show "IDE error occurred" at every start: their JavaVersion.parse rejects
+            // Java 25 and later (MAX_ACCEPTED_VERSION = 25), which the Gradle/Java compatibility
+            // table that IntelliJ downloads from JetBrains now lists (GradleJvmSupportMatrix).
+            // Fixed in IDEA-364446 (2024.2.6 and 2024.3.2); a single sinceBuild cannot keep
+            // 2024.2.6 without also admitting 2024.3.0 to 2024.3.1.1. Kevin, 2026-11-27.
+            sinceBuild = "243.23654"
             untilBuild = provider { null }
         }
     }
@@ -199,7 +209,9 @@ tasks.named<Jar>("jar") {
     }
 }
 
-tasks.named<PrepareSandboxTask>("prepareSandbox") {
+// prepareSandbox, and prepareSandbox_runIdeLocal of the runIdeLocal task below: the same
+// language server, TextMate grammars and tools in every sandbox an IDE is started from.
+tasks.withType<PrepareSandboxTask>().matching { it.name == "prepareSandbox" || it.name.startsWith("prepareSandbox_") }.configureEach {
     dependsOn(verifyLanguageServerBundle)
     from("${projectDir}/../bbj-vscode/out/language/") {
         include("main.cjs")
@@ -219,5 +231,19 @@ tasks.named<PrepareSandboxTask>("prepareSandbox") {
 tasks {
     runIde {
         args = listOf(System.getProperty("user.home") + "/tinybbj")
+    }
+}
+
+// runIdeLocal: the plugin in an IntelliJ already installed on this machine, for checking it in
+// the versions users run (runIde starts the oldest supported one, the compile target).
+// Nothing is downloaded for the IDE; the sandbox (config, system, plugins) is separate from that
+// installation's own settings.
+//   ./gradlew runIdeLocal -PrunIdeLocalPath="/Applications/IntelliJ IDEA.app" --args=<project dir>
+providers.gradleProperty("runIdeLocalPath").orNull?.let { localIde ->
+    intellijPlatformTesting.runIde.register("runIdeLocal") {
+        localPath = file(localIde)
+        plugins {
+            plugin("com.redhat.devtools.lsp4ij", "0.30.1")
+        }
     }
 }
