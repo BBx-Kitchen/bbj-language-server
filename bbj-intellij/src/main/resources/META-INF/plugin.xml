@@ -134,13 +134,15 @@
 
         <!-- BBj debugger: debug the current file through the DAP server in BBjServices.
              Defined after Compile and Denumber so that it lands directly after Run As DWC
-             (Compile is also anchored after runDwc). No keyboard shortcut yet (to decide). -->
+             (Compile is also anchored after runDwc). Ctrl+Alt+G: Run As BBj Program is Alt+G
+             (Kevin, 2026-11-27); free in the Default and macOS keymaps of IntelliJ 2024.2. -->
         <action id="bbj.debug"
                 class="com.basis.bbj.intellij.debug.BbjDebugAction"
                 text="Debug As BBj Program"
                 description="Debug current BBj file as a SysConsole/GUI program through BBjServices"
                 icon="AllIcons.Actions.StartDebugger">
             <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="bbj.runDwc"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt G"/>
         </action>
 
         <!-- BBj Run submenu for Project View context menu -->
