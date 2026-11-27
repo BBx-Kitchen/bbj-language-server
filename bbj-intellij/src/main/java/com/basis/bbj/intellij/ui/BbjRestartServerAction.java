@@ -1,6 +1,7 @@
 package com.basis.bbj.intellij.ui;
 
 import com.basis.bbj.intellij.BbjIcons;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
@@ -39,5 +40,11 @@ public final class BbjRestartServerAction extends AnAction {
         }
 
         e.getPresentation().setEnabledAndVisible(project != null && isBbjFile);
+    }
+
+    /** update() only reads the data context, so it runs off the EDT, like the other BBj actions. */
+    @Override
+    public @NotNull ActionUpdateThread getActionUpdateThread() {
+        return ActionUpdateThread.BGT;
     }
 }
