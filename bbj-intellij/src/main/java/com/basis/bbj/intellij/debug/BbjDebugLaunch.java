@@ -1,0 +1,130 @@
+package com.basis.bbj.intellij.debug;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The arguments of one DAP {@code launch} request to the BBj DAP server, built from a BBj Debug
+ * run configuration. The server checks every field (dapserver {@code BbjDebugSession.launch}); this
+ * class only gives each the JSON type the server expects and leaves empty fields out, so the
+ * server's own defaults apply (working directory: the program's; config: BBj's own; console:
+ * a SysConsole window).
+ */
+public final class BbjDebugLaunch {
+
+    /** How a SysConsole/GUI program shows its console. */
+    public enum Console {
+        /** A SysConsole window, as a plain {@code bbj} run: GUI programs and INPUT work. The default. */
+        WINDOW("window"),
+        /** No window; PRINT output appears in the IDE's Debug console. No GUI, no INPUT. */
+        IO("io");
+
+        final String m_dap;
+
+        Console(String dap) {
+            m_dap = dap;
+        }
+    }
+
+    /** Which client runs the program. */
+    public enum Client {
+        /** BBjServices starts the program itself (SysConsole or desktop GUI). */
+        BBJ(null),
+        /** A DWC browser session started by the IDE with {@code ?bbjdebug=<token>}. */
+        DWC("dwc"),
+        /** A BUI browser session started by the IDE with {@code ?bbjdebug=<token>}. */
+        BUI("bui");
+
+        final String m_dap;
+
+        Client(String dap) {
+            m_dap = dap;
+        }
+
+        public boolean isWeb() {
+            return m_dap != null;
+        }
+    }
+
+    private final String m_program;
+    private final List<String> m_args;
+    private final String m_cwd;
+    private final String m_config;
+    private final boolean m_stopOnEntry;
+    private final Console m_console;
+    private final Client m_client;
+    private final String m_debugToken;
+
+    /**
+     * @param program   absolute path of the .bbj program (for DWC/BUI: shown as the program's name)
+     * @param args      program arguments (ARGV(1), ARGV(2), ...), already split
+     * @param cwd       working directory, or null/blank for the program's directory
+     * @param config    config.bbx, or null/blank for BBj's own
+     * @param client    BBJ, DWC or BUI; for DWC and BUI a fresh debug token is made
+     */
+    public BbjDebugLaunch(@NotNull String program, @NotNull List<String> args, @Nullable String cwd,
+                          @Nullable String config, boolean stopOnEntry, @NotNull Console console,
+                          @NotNull Client client) {
+        m_program = program;
+        m_args = List.copyOf(args);
+        m_cwd = blankToNull(cwd);
+        m_config = blankToNull(config);
+        m_stopOnEntry = stopOnEntry;
+        m_console = console;
+        m_client = client;
+        m_debugToken = client.isWeb() ? UUID.randomUUID().toString() : null;
+    }
+
+    public @NotNull Client client() {
+        return m_client;
+    }
+
+    /** The token that ties this launch to one browser session; null for a non-web launch. */
+    public @Nullable String debugToken() {
+        return m_debugToken;
+    }
+
+    /**
+     * The {@code launch} arguments, the secret included. The map goes only to the DAP server;
+     * it must not be logged (LSP4IJ's DAP trace prints it, so the trace stays off by default).
+     */
+    public @NotNull Map<String, Object> toDapParameters(@NotNull String secret) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("type", "bbj");
+        p.put("request", "launch");
+        p.put("name", "Debug " + fileName(m_program));
+        p.put("program", m_program);
+        if (m_client.isWeb()) {
+            p.put("client", m_client.m_dap);
+            p.put("debugToken", m_debugToken);
+        } else {
+            if (!m_args.isEmpty()) {
+                p.put("args", m_args);
+            }
+            if (m_cwd != null) {
+                p.put("cwd", m_cwd);
+            }
+            if (m_config != null) {
+                p.put("config", m_config);
+            }
+            p.put("console", m_console.m_dap);
+        }
+        p.put("stopOnEntry", m_stopOnEntry);
+        p.put("secret", secret);
+        return p;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
+    }
+
+    private static String fileName(String path) {
+        int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+        return slash < 0 ? path : path.substring(slash + 1);
+    }
+}

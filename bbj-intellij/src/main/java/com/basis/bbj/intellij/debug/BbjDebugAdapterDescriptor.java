@@ -1,0 +1,162 @@
+package com.basis.bbj.intellij.debug;
+
+import com.basis.bbj.intellij.BbjFileType;
+import com.basis.bbj.intellij.BbjSettings;
+import com.basis.bbj.intellij.actions.RunWorkingDirectory;
+import com.basis.bbj.intellij.config.BbjConfigPathService;
+import com.basis.bbj.intellij.config.ConfigPaths;
+import com.intellij.execution.ExecutionException;
+import com.intellij.execution.configurations.RunConfigurationOptions;
+import com.intellij.execution.process.NopProcessHandler;
+import com.intellij.execution.process.ProcessHandler;
+import com.intellij.execution.runners.ExecutionEnvironment;
+import com.intellij.openapi.fileTypes.FileType;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.util.execution.ParametersListUtil;
+import com.redhat.devtools.lsp4ij.dap.DebugMode;
+import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition;
+import com.redhat.devtools.lsp4ij.dap.descriptors.DAPProcessTerminatedListener;
+import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor;
+import com.redhat.devtools.lsp4ij.dap.descriptors.ServerReadyConfig;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.Map;
+
+/**
+ * One BBj debug session. The BBj DAP server already runs inside BBjServices, so nothing is
+ * started: {@link #startServer()} checks that the server is there and returns a process handler
+ * without a process, and LSP4IJ connects to the server's socket ({@link #getServerReadyConfig})
+ * and sends {@code launch} with {@link #getDapParameters()}. This is LSP4IJ's own attach pattern
+ * (NopProcessHandler + address and port), used for a launch.
+ */
+public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
+
+    private static final int CONNECT_CHECK_MILLIS = 2000;
+
+    private BbjDapEndpoint m_endpoint;
+    private BbjDebugLaunch m_launch;
+    private Map<String, Object> m_parameters;
+
+    public BbjDebugAdapterDescriptor(@NotNull RunConfigurationOptions options, @NotNull ExecutionEnvironment environment,
+                                     @Nullable DebugAdapterServerDefinition serverDefinition) {
+        super(options, environment, serverDefinition);
+    }
+
+    /**
+     * Checks everything a launch needs and fails with a message the user can act on: BBj home,
+     * the DAP server switched on, reachable, and its secret readable. LSP4IJ itself would retry
+     * an unreachable port without a pause and without a message.
+     */
+    @Override
+    public ProcessHandler startServer() throws ExecutionException {
+        Path home = bbjHome();
+        try {
+            m_endpoint = BbjDapEndpoint.fromBbjHome(home);
+        } catch (IOException e) {
+            throw new ExecutionException("Cannot read " + home.resolve("cfg/BBj.properties") + ": " + e.getMessage(), e);
+        } catch (IllegalArgumentException e) {
+            throw new ExecutionException(e.getMessage(), e);
+        }
+        if (m_endpoint == null) {
+            throw new ExecutionException("BBjServices has no DAP server switched on. Set "
+                + BbjDapEndpoint.ADDRESS_PROPERTY + "=127.0.0.1:4711 in " + home.resolve("cfg/BBj.properties")
+                + " and restart BBjServices.");
+        }
+        if (!m_endpoint.isReachable(CONNECT_CHECK_MILLIS)) {
+            throw new ExecutionException("The BBj DAP server is not reachable at " + m_endpoint
+                + ". Is BBjServices running (with " + BbjDapEndpoint.ADDRESS_PROPERTY + " set)?");
+        }
+        String secret = readSecret(home);
+        m_launch = createLaunch();
+        m_parameters = m_launch.toDapParameters(secret);
+
+        ProcessHandler handler = new NopProcessHandler();
+        DAPProcessTerminatedListener.attach(handler);
+        return handler;
+    }
+
+    @Override
+    public @NotNull Map<String, Object> getDapParameters() {
+        if (m_parameters == null) {
+            throw new IllegalStateException("BBj debug launch arguments requested before startServer()");
+        }
+        return m_parameters;
+    }
+
+    @Override
+    public @NotNull ServerReadyConfig getServerReadyConfig(@NotNull DebugMode debugMode) {
+        return new ServerReadyConfig(m_endpoint.host(), m_endpoint.port());
+    }
+
+    @Override
+    public @NotNull DebugMode getDebugMode() {
+        return DebugMode.LAUNCH;
+    }
+
+    @Override
+    public @Nullable FileType getFileType() {
+        return BbjFileType.INSTANCE;
+    }
+
+    @Override
+    public boolean isDebuggableFile(@NotNull VirtualFile file, @NotNull Project project) {
+        return file.getFileType() == BbjFileType.INSTANCE;
+    }
+
+    /** The launch of this session; for DWC/BUI it carries the token the browser URL needs. */
+    public @Nullable BbjDebugLaunch getLaunch() {
+        return m_launch;
+    }
+
+    private static @NotNull Path bbjHome() throws ExecutionException {
+        String home = BbjSettings.getInstance().getState().bbjHomePath;
+        if (home == null || home.isBlank()) {
+            throw new ExecutionException("BBj home is not set (Settings > Languages & Frameworks > BBj).");
+        }
+        Path p = Path.of(home);
+        if (!Files.isDirectory(p)) {
+            throw new ExecutionException("BBj home does not exist: " + home);
+        }
+        return p;
+    }
+
+    private static @NotNull String readSecret(@NotNull Path home) throws ExecutionException {
+        Path file = BbjDapEndpoint.secretFile(home);
+        try {
+            return BbjDapEndpoint.readSecret(home);
+        } catch (NoSuchFileException e) {
+            throw new ExecutionException(file + " does not exist. BBjServices writes it when it starts its DAP "
+                + "server; is this the BBj home of the running BBjServices?", e);
+        } catch (AccessDeniedException e) {
+            throw new ExecutionException("Cannot read " + file + ": BBjServices runs as another user. "
+                + "Only that user may debug through it.", e);
+        } catch (IOException e) {
+            throw new ExecutionException("Cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    private @NotNull BbjDebugLaunch createLaunch() {
+        BbjDebugRunConfigurationOptions o = (BbjDebugRunConfigurationOptions) options;
+        String program = o.getProgram();
+        String cwd = o.getWorkingDirectory();
+        if (cwd == null || cwd.isBlank()) {
+            Path parent = Path.of(program).getParent();
+            cwd = RunWorkingDirectory.forFile(environment.getProject().getBasePath(), program,
+                parent == null ? null : parent.toString());
+        }
+        String config = o.getConfigPath();
+        if (config == null || config.isBlank()) {
+            String active = ConfigPaths.normalizeSetting(BbjConfigPathService.getInstance().activeConfigPath());
+            config = !active.isEmpty() && Files.isRegularFile(Path.of(active)) ? active : null;
+        }
+        return new BbjDebugLaunch(program, ParametersListUtil.parse(o.getProgramArgs()), cwd, config,
+            o.isStopOnEntry(), o.getConsole(), o.getClient());
+    }
+}

@@ -1,0 +1,85 @@
+package com.basis.bbj.intellij.debug;
+
+import com.basis.bbj.intellij.BbjSettings;
+import com.intellij.execution.configurations.ConfigurationFactory;
+import com.intellij.execution.configurations.RunConfiguration;
+import com.intellij.execution.configurations.RuntimeConfigurationError;
+import com.intellij.execution.configurations.RuntimeConfigurationException;
+import com.intellij.execution.executors.DefaultDebugExecutor;
+import com.intellij.openapi.options.SettingsEditor;
+import com.intellij.openapi.project.Project;
+import com.redhat.devtools.lsp4ij.dap.DebugAdapterManager;
+import com.redhat.devtools.lsp4ij.dap.configurations.DAPRunConfigurationBase;
+import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition;
+import org.jetbrains.annotations.NotNull;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/**
+ * A "BBj Debug" run configuration: one BBj program debugged through the DAP server in
+ * BBjServices. LSP4IJ runs the session; {@link BbjDebugAdapterDescriptor} connects it.
+ * <p>
+ * Debug only: the Run executor would send {@code launch} with {@code noDebug: true}, which the
+ * BBj DAP server does not honour yet, so a "Run" would still stop at breakpoints. Running stays
+ * with the existing "Run As BBj/BUI/DWC Program" actions.
+ */
+public class BbjDebugRunConfiguration extends DAPRunConfigurationBase<BbjDebugRunConfigurationOptions> {
+
+    protected BbjDebugRunConfiguration(@NotNull Project project, @NotNull ConfigurationFactory factory,
+                                       @NotNull String name) {
+        super(project, factory, name);
+    }
+
+    @Override
+    protected @NotNull BbjDebugRunConfigurationOptions getOptions() {
+        return (BbjDebugRunConfigurationOptions) super.getOptions();
+    }
+
+    @Override
+    protected DebugAdapterServerDefinition getDebugAdapterServer() {
+        return DebugAdapterManager.getInstance().getDebugAdapterServerById(BbjDebugAdapterDescriptorFactory.SERVER_ID);
+    }
+
+    @Override
+    public @NotNull SettingsEditor<? extends RunConfiguration> getConfigurationEditor() {
+        return new BbjDebugSettingsEditor(getProject());
+    }
+
+    @Override
+    public boolean canRun(@NotNull String executorId) {
+        return DefaultDebugExecutor.EXECUTOR_ID.equals(executorId);
+    }
+
+    @Override
+    public void checkConfiguration() throws RuntimeConfigurationException {
+        BbjDebugRunConfigurationOptions o = getOptions();
+        String program = o.getProgram();
+        if (program == null || program.isBlank()) {
+            throw new RuntimeConfigurationError("Choose the BBj program to debug.");
+        }
+        if (!Files.isRegularFile(Path.of(program))) {
+            throw new RuntimeConfigurationError("Program not found: " + program);
+        }
+        String home = BbjSettings.getInstance().getState().bbjHomePath;
+        if (home == null || home.isBlank()) {
+            throw new RuntimeConfigurationError("BBj home is not set (Settings > Languages & Frameworks > BBj).");
+        }
+        if (o.getClient().isWeb()) {
+            String url = o.getAppUrl();
+            if (url == null || !url.matches("(?i)https?://.+")) {
+                throw new RuntimeConfigurationError("A " + o.getClient() + " debug session needs the app's URL from "
+                    + "Enterprise Manager, for example http://localhost:8888/webapp/hello (DWC) or "
+                    + "http://localhost:8888/apps/hello (BUI).");
+            }
+        }
+        String cwd = o.getWorkingDirectory();
+        if (cwd != null && !cwd.isBlank() && !Files.isDirectory(Path.of(cwd))) {
+            throw new RuntimeConfigurationError("Working directory not found: " + cwd);
+        }
+        String config = o.getConfigPath();
+        if (config != null && !config.isBlank() && !Files.isRegularFile(Path.of(config))) {
+            throw new RuntimeConfigurationError("config.bbx not found: " + config);
+        }
+    }
+}

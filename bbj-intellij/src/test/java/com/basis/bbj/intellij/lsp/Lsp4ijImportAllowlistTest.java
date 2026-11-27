@@ -39,7 +39,9 @@ class Lsp4ijImportAllowlistTest {
 
     /**
      * Deliberately hand-written -- see {@link #thisTestDoesNotDeriveTheAllowlistFromTheScan()}.
-     * Twelve files, each mapped to the simple vendor symbols it references.
+     * Sixteen files, each mapped to the simple vendor symbols it references. The four in
+     * {@code debug/} use LSP4IJ's DAP API, which LSP4IJ marks experimental as a whole; their
+     * members are pinned by {@code Lsp4ijDapCouplingCanaryTest}.
      */
     private static final Map<String, Set<String>> ALLOWLIST = Map.ofEntries(
         Map.entry("com/basis/bbj/intellij/actions/BbjRunActionBase.java", Set.of("ServerStatus")),
@@ -60,7 +62,16 @@ class Lsp4ijImportAllowlistTest {
         Map.entry("com/basis/bbj/intellij/ui/BbjServerService.java",
             Set.of("LanguageServerManager", "ServerStatus")),
         Map.entry("com/basis/bbj/intellij/ui/BbjJavaInteropService.java", Set.of("ServerStatus")),
-        Map.entry("com/basis/bbj/intellij/composer/BbjComposerService.java", Set.of("LanguageServerManager", "ServerStatus"))
+        Map.entry("com/basis/bbj/intellij/composer/BbjComposerService.java", Set.of("LanguageServerManager", "ServerStatus")),
+        Map.entry("com/basis/bbj/intellij/debug/BbjDebugAdapterDescriptorFactory.java",
+            Set.of("DebugAdapterDescriptor", "DebugAdapterDescriptorFactory")),
+        Map.entry("com/basis/bbj/intellij/debug/BbjDebugAdapterDescriptor.java",
+            Set.of("DebugMode", "DebugAdapterServerDefinition", "DAPProcessTerminatedListener",
+                "DebugAdapterDescriptor", "ServerReadyConfig")),
+        Map.entry("com/basis/bbj/intellij/debug/BbjDebugRunConfiguration.java",
+            Set.of("DebugAdapterManager", "DAPRunConfigurationBase", "DebugAdapterServerDefinition")),
+        Map.entry("com/basis/bbj/intellij/debug/BbjDebugRunConfigurationOptions.java",
+            Set.of("DAPRunConfigurationOptionsBase"))
     );
 
     /**

@@ -314,6 +314,11 @@
         <!-- BBj keyword dictionary so spell checker doesn't flag them as typos -->
         <spellchecker.bundledDictionaryProvider
             implementation="com.basis.bbj.intellij.BbjSpellcheckingStrategy"/>
+
+        <!-- BBj debugger: a "BBj Debug" run configuration, debugged through the DAP server in
+             BBjServices (debugAdapterServer "bbj" below). -->
+        <configurationType implementation="com.basis.bbj.intellij.debug.BbjDebugConfigurationType"/>
+        <runConfigurationProducer implementation="com.basis.bbj.intellij.debug.BbjDebugRunConfigurationProducer"/>
     </extensions>
 
     <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
@@ -334,5 +339,14 @@
         <languageMapping language="BBx Config"
                          serverId="bbjLanguageServer"
                          languageId="bbx-config"/>
+
+        <debugAdapterServer id="bbj"
+                            name="BBj (BBjServices)"
+                            factoryClass="com.basis.bbj.intellij.debug.BbjDebugAdapterDescriptorFactory">
+            <description><![CDATA[
+                The BBj DAP server inside BBjServices (switched on by
+                com.basis.debugServer.addr in BBj.properties).
+            ]]></description>
+        </debugAdapterServer>
     </extensions>
 </idea-plugin>
