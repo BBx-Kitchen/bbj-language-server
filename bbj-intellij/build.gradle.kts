@@ -31,7 +31,7 @@ dependencies {
         // resolves at run time (no version attribute exists on <depends>), so this pin decides
         // only what the code compiles and tests against. Tracking the Marketplace's current
         // release keeps that classpath aligned with what users actually run (#571).
-        plugin("com.redhat.devtools.lsp4ij:0.21.0")
+        plugin("com.redhat.devtools.lsp4ij:0.30.1")
         pluginVerifier()
         zipSigner()
     }

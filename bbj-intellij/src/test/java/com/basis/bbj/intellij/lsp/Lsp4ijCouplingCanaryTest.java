@@ -119,10 +119,35 @@ class Lsp4ijCouplingCanaryTest {
         // means a deliberate re-audit, since this plugin relies on these members staying stable.
         assertFalse(referencesAnnotation(LanguageClientImpl.class, EXPERIMENTAL_DESCRIPTOR),
             "LanguageClientImpl is now marked experimental -- re-audit this coupling");
-        assertFalse(referencesAnnotation(LanguageServerFactory.class, EXPERIMENTAL_DESCRIPTOR),
-            "LanguageServerFactory is now marked experimental -- re-audit this coupling");
-        assertFalse(referencesAnnotation(LanguageServerManager.class, EXPERIMENTAL_DESCRIPTOR),
-            "LanguageServerManager is now marked experimental -- re-audit this coupling");
+        // LSP4IJ 0.30.1 added per-workspace-folder overloads of the two factory methods and
+        // marked only those experimental. BbjLanguageServerFactory implements the Project-only
+        // methods, which stay unmarked (re-audited 2026-11-27 for the 0.21.0 -> 0.30.1 raise).
+        // Any other marking -- the class, or a method this plugin implements -- still trips this.
+        assertEquals(java.util.Set.of(
+                "createConnectionProvider(Lcom/intellij/openapi/project/Project;"
+                    + "Lorg/eclipse/lsp4j/WorkspaceFolder;)"
+                    + "Lcom/redhat/devtools/lsp4ij/server/StreamConnectionProvider;",
+                "createLanguageClient(Lcom/intellij/openapi/project/Project;"
+                    + "Lorg/eclipse/lsp4j/WorkspaceFolder;)"
+                    + "Lcom/redhat/devtools/lsp4ij/client/LanguageClientImpl;"),
+            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(LanguageServerFactory.class, EXPERIMENTAL_DESCRIPTOR),
+            "LanguageServerFactory's experimental markers changed -- re-audit this coupling");
+        // LSP4IJ 0.30.1 marked experimental only its new per-workspace-folder and multi-server
+        // lookups. This plugin calls the single-server forms -- getServerStatus(String),
+        // start(String, StartOptions), stop(String, StopOptions), getLanguageServer(String) --
+        // which stay unmarked (re-audited 2026-11-27 for the 0.21.0 -> 0.30.1 raise).
+        assertEquals(java.util.Set.of(
+                "getServerStatus(Ljava/lang/String;Lorg/eclipse/lsp4j/WorkspaceFolder;)"
+                    + "Lcom/redhat/devtools/lsp4ij/ServerStatus;",
+                "start(Ljava/lang/String;Lorg/eclipse/lsp4j/WorkspaceFolder;"
+                    + "Lcom/redhat/devtools/lsp4ij/LanguageServerManager$StartOptions;)V",
+                "stop(Ljava/lang/String;Lorg/eclipse/lsp4j/WorkspaceFolder;"
+                    + "Lcom/redhat/devtools/lsp4ij/LanguageServerManager$StopOptions;)V",
+                "getLanguageServer(Ljava/lang/String;Lcom/intellij/openapi/vfs/VirtualFile;)"
+                    + "Ljava/util/concurrent/CompletableFuture;",
+                "getLanguageServers(Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;"),
+            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(LanguageServerManager.class, EXPERIMENTAL_DESCRIPTOR),
+            "LanguageServerManager's experimental markers changed -- re-audit this coupling");
         assertFalse(referencesAnnotation(ServerStatus.class, EXPERIMENTAL_DESCRIPTOR),
             "ServerStatus is now marked experimental -- re-audit this coupling");
         assertFalse(referencesAnnotation(StreamConnectionProvider.class, EXPERIMENTAL_DESCRIPTOR),
