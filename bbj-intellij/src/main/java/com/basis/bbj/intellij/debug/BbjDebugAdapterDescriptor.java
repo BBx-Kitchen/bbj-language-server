@@ -11,11 +11,10 @@ import com.intellij.execution.configurations.RunConfigurationOptions;
 import com.intellij.execution.process.NopProcessHandler;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
-import com.intellij.ide.plugins.IdeaPluginDescriptor;
-import com.intellij.ide.plugins.PluginManagerCore;
+import com.intellij.ide.plugins.PluginManager;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
-import com.intellij.openapi.extensions.PluginId;
+import com.intellij.openapi.extensions.PluginDescriptor;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressManager;
@@ -55,7 +54,6 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     private static final int CONNECT_CHECK_MILLIS = 2000;
 
-    private static final String LSP4IJ_PLUGIN_ID = "com.redhat.devtools.lsp4ij";
     /** The LSP4IJ this package is built and checked against (build.gradle.kts, lsp4ijVersion). */
     static final String MIN_LSP4IJ_VERSION = "0.30.1";
 
@@ -266,9 +264,13 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
      * plugin.xml cannot ask for a minimum version of a plugin it depends on, so an older LSP4IJ
      * would load and then fail in the middle of a session on a missing method. A clear message
      * instead, before anything is started.
+     * <p>
+     * LSP4IJ is found through one of its classes: {@code PluginManagerCore.getPlugin(PluginId)} is
+     * internal API from IntelliJ 2026.2 on (plugin verifier, 2026-11-30), {@code getPluginByClass}
+     * is public.
      */
     private static void checkLsp4ijVersion() throws ExecutionException {
-        IdeaPluginDescriptor lsp4ij = PluginManagerCore.getPlugin(PluginId.getId(LSP4IJ_PLUGIN_ID));
+        PluginDescriptor lsp4ij = PluginManager.getPluginByClass(DAPDebugProcess.class);
         String installed = lsp4ij == null ? null : lsp4ij.getVersion();
         if (installed != null && !isSupportedLsp4ijVersion(installed)) {
             throw new ExecutionException("The BBj debugger needs LSP4IJ " + MIN_LSP4IJ_VERSION
