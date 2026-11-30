@@ -146,10 +146,12 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
             return;
         }
         boolean[] open = {false};
-        Runnable ask = () -> open[0] = Messages.showYesNoDialog(environment.getProject(),
+        // Cancel is the default button: Enter must not send the token to another host
+        // (showYesNoDialog made "Open" the default; seen in runIde 2025.3.6.3 on 2026-11-30).
+        Runnable ask = () -> open[0] = Messages.showDialog(environment.getProject(),
             "The one-time debug token of this session will be sent to " + host
                 + ", which is not this machine. Open " + url + " with it?",
-            "BBj Debug", "Open", "Cancel", Messages.getWarningIcon()) == Messages.YES;
+            "BBj Debug", new String[] {"Open", "Cancel"}, 1, Messages.getWarningIcon()) == 0;
         if (ApplicationManager.getApplication().isDispatchThread()) {
             ask.run();
         } else {
