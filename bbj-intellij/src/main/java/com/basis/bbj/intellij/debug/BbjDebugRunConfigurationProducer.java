@@ -39,7 +39,7 @@ public class BbjDebugRunConfigurationProducer extends LazyRunConfigurationProduc
     public boolean isConfigurationFromContext(@NotNull BbjDebugRunConfiguration configuration,
                                               @NotNull ConfigurationContext context) {
         VirtualFile file = bbjFile(context);
-        return file != null && file.getPath().equals(configuration.getOptions().getProgram());
+        return file != null && BbjDebugLaunch.isSameProgram(file.getPath(), configuration.getOptions().getProgram());
     }
 
     private static @Nullable VirtualFile bbjFile(@NotNull ConfigurationContext context) {

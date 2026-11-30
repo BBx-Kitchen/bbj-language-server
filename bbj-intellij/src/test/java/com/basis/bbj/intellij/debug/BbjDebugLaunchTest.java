@@ -85,6 +85,15 @@ class BbjDebugLaunchTest {
     }
 
     @Test
+    void aProgramPathWithWindowsSeparatorsMatchesTheVirtualFilePath() {
+        assertTrue(BbjDebugLaunch.isSameProgram("C:/proj/orders.bbj", "C:\\proj\\orders.bbj"));
+        assertTrue(BbjDebugLaunch.isSameProgram("/p/orders.bbj", "/p/orders.bbj"));
+        assertFalse(BbjDebugLaunch.isSameProgram("C:/proj/orders.bbj", "C:\\proj\\invoices.bbj"));
+        assertFalse(BbjDebugLaunch.isSameProgram("/p/orders.bbj", null));
+        assertFalse(BbjDebugLaunch.isSameProgram("/p/orders.bbj", ""));
+    }
+
+    @Test
     void anAppUrlOnThisMachineHasNoRemoteHost() {
         for (String local : new String[] {"http://localhost:8888/webapp/hello", "https://LOCALHOST/apps/x",
                 "http://127.0.0.1:8888/webapp/hello", "http://127.0.1.1/apps/x", "http://[::1]:8888/webapp/hello",

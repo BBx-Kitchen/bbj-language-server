@@ -1,5 +1,6 @@
 package com.basis.bbj.intellij.debug;
 
+import com.intellij.openapi.util.io.FileUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -155,6 +156,15 @@ public final class BbjDebugLaunch {
             return appUrl.trim();
         }
         return BbjDapEndpoint.isLiteralLoopback(host) ? null : host;
+    }
+
+    /**
+     * Whether a file's VirtualFile path ('/' on every OS) and a configuration's program path
+     * (which the Browse button stores with '\' on Windows) name the same program.
+     */
+    public static boolean isSameProgram(@NotNull String virtualFilePath, @Nullable String programPath) {
+        return programPath != null && FileUtil.pathsEqual(FileUtil.toSystemIndependentName(virtualFilePath),
+            FileUtil.toSystemIndependentName(programPath));
     }
 
     private static String blankToNull(String s) {

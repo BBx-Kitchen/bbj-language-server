@@ -54,7 +54,7 @@ public class BbjDebugAction extends AnAction {
         BbjDebugConfigurationType type = BbjDebugConfigurationType.getInstance();
         for (RunnerAndConfigurationSettings s : runManager.getConfigurationSettingsList(type)) {
             if (s.getConfiguration() instanceof BbjDebugRunConfiguration c
-                    && file.getPath().equals(c.getOptions().getProgram())
+                    && BbjDebugLaunch.isSameProgram(file.getPath(), c.getOptions().getProgram())
                     && !c.getOptions().getClient().isWeb()) {
                 runManager.setSelectedConfiguration(s);
                 return s;
