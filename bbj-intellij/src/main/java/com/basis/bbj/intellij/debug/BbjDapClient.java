@@ -13,6 +13,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -57,31 +58,55 @@ public class BbjDapClient extends DAPClient {
     public @NotNull CompletableFuture<Void> connectToServer(@NotNull ProgressIndicator indicator) {
         CompletableFuture<Void> result = new CompletableFuture<>();
         super.connectToServer(indicator).whenComplete((ok, error) -> {
-            if (error != null) {
-                LOG.info("BBj debugger: session did not start", error);
-                String line = startFailureMessage(error);
-                if (line != null) {
-                    m_debugProcess.print(line, ConsoleViewContentType.ERROR_OUTPUT);
+            // result always ends, whatever this callback runs into: a future left open would
+            // leave the session hanging.
+            try {
+                if (error != null) {
+                    LOG.info("BBj debugger: session did not start", error);
+                    String line = startFailureMessage(error);
+                    if (line != null) {
+                        m_debugProcess.print(line, ConsoleViewContentType.ERROR_OUTPUT);
+                    }
+                    // Cancelled, not failed: LSP4IJ then stops the session without printing the
+                    // exception (see the class comment).
+                    result.cancel(false);
+                    return;
                 }
-                // Cancelled, not failed: LSP4IJ then stops the session without printing the
-                // exception (see the class comment).
+                if (m_browserUrl != null) {
+                    openBrowser();
+                }
+                result.complete(null);
+            } catch (Throwable t) {
+                LOG.warn("BBj debugger: session start could not be completed", t);
                 result.cancel(false);
-                return;
             }
-            if (m_browserUrl != null) {
-                openBrowser();
-            }
-            result.complete(null);
         });
         return result;
     }
 
+    /** Whether the connect future ended because it was cancelled, possibly wrapped by LSP4IJ. */
+    private static boolean isCancellation(@NotNull Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof CancellationException) {
+                return true;
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
     /**
      * The console line for a session that did not start, or null when the server refused a
-     * request: LSP4IJ has then already printed the server's message. Otherwise the innermost
+     * request (LSP4IJ has then already printed the server's message) or the connect was
+     * cancelled (the user stopped the session while it connected). Otherwise the innermost
      * cause's message.
      */
     static @Nullable String startFailureMessage(@NotNull Throwable error) {
+        if (isCancellation(error)) {
+            return null;
+        }
         Throwable root = error;
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (t instanceof ResponseErrorException) {

@@ -6,6 +6,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.junit.jupiter.api.Test;
 
 import java.net.ConnectException;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
@@ -25,6 +26,13 @@ class BbjDapClientTest {
         // ExecutionException inside a CompletionException.
         Throwable seen = new CompletionException(new ExecutionException(refused()));
         assertNull(BbjDapClient.startFailureMessage(seen));
+    }
+
+    @Test
+    void aCancelledConnectAddsNoLine() {
+        // The user stopped the session while it connected; not "...did not start: CancellationException".
+        assertNull(BbjDapClient.startFailureMessage(new CancellationException()));
+        assertNull(BbjDapClient.startFailureMessage(new CompletionException(new CancellationException("stopped"))));
     }
 
     @Test
