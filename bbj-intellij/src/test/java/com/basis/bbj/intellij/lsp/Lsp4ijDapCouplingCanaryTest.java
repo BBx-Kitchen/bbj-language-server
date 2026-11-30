@@ -150,7 +150,7 @@ class Lsp4ijDapCouplingCanaryTest {
      * a failure becomes a message without Java class names. The browser relies on LSP4IJ
      * completing that future after the {@code launch} and {@code configurationDone} responses
      * (0.30.1, {@code CompletableFuture.allOf} in {@code DAPClient.initialize}); the message relies
-     * on {@code DAPDebugProcess$1.run} printing the failure cause's {@code getMessage()}. A
+     * on {@code DAPDebugProcess$1.run} stopping a cancelled session without printing, and on the public {@code DAPDebugProcess.print}. A
      * reflective check cannot see either, so a changed signature here means re-checking both in
      * the source.
      */
@@ -161,6 +161,12 @@ class Lsp4ijDapCouplingCanaryTest {
             boolean.class, DebugMode.class, ServerTrace.class, DAPClient.class);
         assertTrue(Modifier.isPublic(ctor.getModifiers()));
         assertOverridable(DAPClient.class, "connectToServer", CompletableFuture.class, ProgressIndicator.class);
+
+        // BbjDapClient prints its own line for a session that did not start.
+        Method print = DAPDebugProcess.class.getMethod("print", String.class,
+            com.intellij.execution.ui.ConsoleViewContentType.class);
+        assertTrue(Modifier.isPublic(print.getModifiers()));
+        assertEquals(void.class, print.getReturnType());
 
         assertOverridable(DebugAdapterDescriptor.class, "createClient", DAPClient.class, DAPDebugProcess.class,
             Map.class, boolean.class, DebugMode.class, ServerTrace.class, DAPClient.class);

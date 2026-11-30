@@ -1,5 +1,6 @@
 package com.basis.bbj.intellij.debug;
 
+import com.intellij.execution.ui.ConsoleViewContentType;
 import com.intellij.ide.BrowserUtil;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProgressIndicator;
@@ -26,18 +27,21 @@ import java.util.concurrent.CompletableFuture;
  * either fails, the future fails and no browser opens. The VS Code extension opens the browser at
  * the same point (the {@code configurationDone} response).
  * <p>
- * <b>A refused launch:</b> LSP4IJ prints the server's error response in the console itself, then
- * prints the message of the exception the {@code connectToServer} future failed with. IntelliJ's
- * {@code ProgressIndicatorUtils.awaitWithCheckCanceled} rethrows that cause, wrapped in a
- * RuntimeException when it is checked, so the console showed a line such as
- * {@code java.util.concurrent.ExecutionException: org.eclipse.lsp4j.jsonrpc.ResponseErrorException: ...}.
- * This client fails the future with {@link BbjDebugStartException} instead, whose message names no
- * Java classes ({@link #startFailureMessage}).
+ * <b>A session that does not start</b> (e.g. a refused launch): LSP4IJ prints the server's error
+ * response in the console itself. When the {@code connectToServer} future fails, LSP4IJ
+ * ({@code DAPDebugProcess$1.run}, 0.30.1) also prints the failure's message; IntelliJ 2025.3's
+ * {@code ProgressIndicatorUtils.awaitWithCheckCanceled} rethrows the whole ExecutionException
+ * wrapped in a RuntimeException, so that line always starts with Java class names
+ * ({@code java.util.concurrent.ExecutionException: ...}; seen 2026-11-27 and again 2026-11-30 with a
+ * plain exception of ours). When the future is cancelled, LSP4IJ stops the session and prints
+ * nothing. So this client prints its own line ({@link #startFailureMessage}), unless the server's
+ * message is already there, and cancels the future.
  */
 public class BbjDapClient extends DAPClient {
 
     private static final Logger LOG = Logger.getInstance(BbjDapClient.class);
 
+    private final @NotNull DAPDebugProcess m_debugProcess;
     private final @Nullable String m_browserUrl;
 
     /** @param browserUrl the DWC/BUI app URL with the debug token, or null for a program the server starts */
@@ -45,6 +49,7 @@ public class BbjDapClient extends DAPClient {
                         boolean isDebug, @NotNull DebugMode debugMode, @NotNull ServerTrace serverTrace,
                         @Nullable String browserUrl) {
         super(debugProcess, dapParameters, isDebug, debugMode, serverTrace, null);
+        m_debugProcess = debugProcess;
         m_browserUrl = browserUrl;
     }
 
@@ -54,7 +59,13 @@ public class BbjDapClient extends DAPClient {
         super.connectToServer(indicator).whenComplete((ok, error) -> {
             if (error != null) {
                 LOG.info("BBj debugger: session did not start", error);
-                result.completeExceptionally(new BbjDebugStartException(startFailureMessage(error), error));
+                String line = startFailureMessage(error);
+                if (line != null) {
+                    m_debugProcess.print(line, ConsoleViewContentType.ERROR_OUTPUT);
+                }
+                // Cancelled, not failed: LSP4IJ then stops the session without printing the
+                // exception (see the class comment).
+                result.cancel(false);
                 return;
             }
             if (m_browserUrl != null) {
@@ -66,15 +77,15 @@ public class BbjDapClient extends DAPClient {
     }
 
     /**
-     * The console line for a session that did not start. When the server refused a request, LSP4IJ
-     * has already printed the server's message, so this line only says that the session did not
-     * start; otherwise it gives the innermost cause's message.
+     * The console line for a session that did not start, or null when the server refused a
+     * request: LSP4IJ has then already printed the server's message. Otherwise the innermost
+     * cause's message.
      */
-    static @NotNull String startFailureMessage(@NotNull Throwable error) {
+    static @Nullable String startFailureMessage(@NotNull Throwable error) {
         Throwable root = error;
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (t instanceof ResponseErrorException) {
-                return "The BBj debug session did not start (see the message above).";
+                return null;
             }
             root = t;
             if (t.getCause() == t) {
@@ -92,12 +103,5 @@ public class BbjDapClient extends DAPClient {
         // The URL carries the debug token, not the secret; logging it is harmless.
         LOG.info("BBj debugger: opening " + m_browserUrl);
         BrowserUtil.browse(m_browserUrl);
-    }
-
-    /** A debug session that did not start; unchecked, so IntelliJ rethrows it without wrapping. */
-    static final class BbjDebugStartException extends RuntimeException {
-        BbjDebugStartException(@NotNull String message, @NotNull Throwable cause) {
-            super(message, cause);
-        }
     }
 }

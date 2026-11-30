@@ -10,7 +10,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class BbjDapClientTest {
 
@@ -20,13 +20,11 @@ class BbjDapClientTest {
     }
 
     @Test
-    void aRefusedLaunchPointsToTheServersMessageWithoutJavaClassNames() {
+    void aRefusedLaunchAddsNoLineBecauseTheServersMessageIsAlreadyShown() {
         // The wrapping seen in IntelliJ on 2026-11-27: the server's error response inside an
         // ExecutionException inside a CompletionException.
         Throwable seen = new CompletionException(new ExecutionException(refused()));
-        String line = BbjDapClient.startFailureMessage(seen);
-        assertEquals("The BBj debug session did not start (see the message above).", line);
-        assertFalse(line.contains("Exception"));
+        assertNull(BbjDapClient.startFailureMessage(seen));
     }
 
     @Test
