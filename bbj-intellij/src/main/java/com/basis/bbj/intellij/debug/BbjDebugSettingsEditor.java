@@ -35,14 +35,29 @@ public class BbjDebugSettingsEditor extends SettingsEditor<BbjDebugRunConfigurat
         m_workingDirectory.addBrowseFolderListener(new TextBrowseFolderListener(
             FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Working Directory"), project));
         m_config.addBrowseFolderListener(new TextBrowseFolderListener(
-            FileChooserDescriptorFactory.createSingleFileDescriptor().withTitle("config.bbx"), project));
-        m_console.setRenderer(com.intellij.ui.SimpleListCellRenderer.create("", c -> c == BbjDebugLaunch.Console.IO
-            ? "IDE Debug console (no window; no GUI, no INPUT)" : "SysConsole window (as a plain bbj run)"));
-        m_client.setRenderer(com.intellij.ui.SimpleListCellRenderer.create("", c -> switch (c) {
-            case BBJ -> "BBj (SysConsole or GUI, started by BBjServices)";
-            case DWC -> "DWC (browser)";
-            case BUI -> "BUI (browser)";
-        }));
+            FileChooserDescriptorFactory.singleFile().withTitle("config.bbx"), project));
+        // A subclass, not SimpleListCellRenderer.create(...): both create forms are scheduled for
+        // removal (plugin verifier, IntelliJ 2026.2 and 2026.3).
+        m_console.setRenderer(new com.intellij.ui.SimpleListCellRenderer<BbjDebugLaunch.Console>() {
+            @Override
+            public void customize(@NotNull javax.swing.JList<? extends BbjDebugLaunch.Console> list,
+                                  BbjDebugLaunch.Console c, int index, boolean selected, boolean hasFocus) {
+                setText(c == null ? ""
+                    : c == BbjDebugLaunch.Console.IO ? "IDE Debug console (no window; no GUI, no INPUT)"
+                    : "SysConsole window (as a plain bbj run)");
+            }
+        });
+        m_client.setRenderer(new com.intellij.ui.SimpleListCellRenderer<BbjDebugLaunch.Client>() {
+            @Override
+            public void customize(@NotNull javax.swing.JList<? extends BbjDebugLaunch.Client> list,
+                                  BbjDebugLaunch.Client c, int index, boolean selected, boolean hasFocus) {
+                setText(c == null ? "" : switch (c) {
+                    case BBJ -> "BBj (SysConsole or GUI, started by BBjServices)";
+                    case DWC -> "DWC (browser)";
+                    case BUI -> "BUI (browser)";
+                });
+            }
+        });
         m_appUrl.getEmptyText().setText("http://localhost:8888/webapp/myapp (DWC) or .../apps/myapp (BUI)");
         m_workingDirectory.getTextField().setToolTipText("Empty: the program's directory");
         m_config.getTextField().setToolTipText("Empty: the config path from the BBj settings, else BBj's own config.bbx");
