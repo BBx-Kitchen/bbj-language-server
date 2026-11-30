@@ -1,5 +1,6 @@
 package com.basis.bbj.intellij.debug;
 
+import com.basis.bbj.intellij.BbjFileType;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.options.SettingsEditor;
 import com.intellij.openapi.project.Project;
@@ -30,8 +31,11 @@ public class BbjDebugSettingsEditor extends SettingsEditor<BbjDebugRunConfigurat
     private final JPanel m_panel;
 
     public BbjDebugSettingsEditor(@NotNull Project project) {
+        // Every extension of the BBj file type (plugin.xml: bbj, bbjt, src, bbx), not only .bbj.
         m_program.addBrowseFolderListener(new TextBrowseFolderListener(
-            FileChooserDescriptorFactory.createSingleFileDescriptor("bbj").withTitle("BBj Program"), project));
+            FileChooserDescriptorFactory.singleFile()
+                .withFileFilter(f -> f.getFileType() == BbjFileType.INSTANCE)
+                .withTitle("BBj Program"), project));
         m_workingDirectory.addBrowseFolderListener(new TextBrowseFolderListener(
             FileChooserDescriptorFactory.createSingleFolderDescriptor().withTitle("Working Directory"), project));
         m_config.addBrowseFolderListener(new TextBrowseFolderListener(
