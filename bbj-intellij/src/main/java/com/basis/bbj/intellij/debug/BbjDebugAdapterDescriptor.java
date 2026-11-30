@@ -6,15 +6,20 @@ import com.basis.bbj.intellij.actions.RunWorkingDirectory;
 import com.basis.bbj.intellij.config.BbjConfigPathService;
 import com.basis.bbj.intellij.config.ConfigPaths;
 import com.intellij.execution.ExecutionException;
+import com.intellij.execution.RunCanceledByUserException;
 import com.intellij.execution.configurations.RunConfigurationOptions;
 import com.intellij.execution.process.NopProcessHandler;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.ide.plugins.IdeaPluginDescriptor;
 import com.intellij.ide.plugins.PluginManagerCore;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.fileTypes.FileType;
+import com.intellij.openapi.progress.ProcessCanceledException;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.ThrowableComputable;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.util.execution.ParametersListUtil;
@@ -98,6 +103,31 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
             throw new ExecutionException(GENERIC_CONFIGURATION_MESSAGE);
         }
         checkLsp4ijVersion();
+        // On the EDT (checked with javap, 2026-11-30): ExecutionManagerImpl.doStartRunProfile
+        // (IntelliJ 2025.3.6.3) posts the start with Application.invokeLater; it calls
+        // AsyncProgramRunner.execute -> DAPDebugRunner.execute -> doExecute ->
+        // XDebuggerManager.startSession -> XDebugProcessStarter.start -> DAPCommandLineState
+        // .startProcess -> getServerReadyConfig -> here (LSP4IJ 0.30.1), all synchronous. The
+        // checks read files and wait up to CONNECT_CHECK_MILLIS for a socket, so they run under a
+        // modal, cancellable progress there.
+        if (ApplicationManager.getApplication().isDispatchThread()) {
+            try {
+                ProgressManager.getInstance().runProcessWithProgressSynchronously(
+                    (ThrowableComputable<Void, ExecutionException>) () -> {
+                        connect();
+                        return null;
+                    }, "Connecting to the BBj DAP server", true, environment.getProject());
+            } catch (ProcessCanceledException e) {
+                // IntelliJ shows no error for this one: the user cancelled, the launch just ends.
+                throw new RunCanceledByUserException();
+            }
+        } else {
+            connect();
+        }
+    }
+
+    /** The checks of {@link #prepare()} that touch files and the network. */
+    private void connect() throws ExecutionException {
         Path home = bbjHome();
         try {
             m_endpoint = BbjDapEndpoint.fromBbjHome(home);
@@ -115,6 +145,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
             throw new ExecutionException("The BBj DAP server is not reachable at " + m_endpoint
                 + ". Is BBjServices running (with " + BbjDapEndpoint.ADDRESS_PROPERTY + " set)?");
         }
+        ProgressManager.checkCanceled();
         String secret = readSecret(home);
         m_launch = createLaunch();
         m_parameters = m_launch.toDapParameters(secret);
