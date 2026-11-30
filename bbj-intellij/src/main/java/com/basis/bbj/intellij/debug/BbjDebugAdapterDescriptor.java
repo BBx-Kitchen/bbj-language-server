@@ -43,6 +43,10 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     private static final int CONNECT_CHECK_MILLIS = 2000;
 
+    static final String GENERIC_CONFIGURATION_MESSAGE = "BBj programs are debugged with a BBj Debug run "
+        + "configuration (Run > Edit Configurations > + > BBj Debug), not with a generic Debug Adapter "
+        + "Protocol configuration.";
+
     private BbjDapEndpoint m_endpoint;
     private BbjDebugLaunch m_launch;
     private Map<String, Object> m_parameters;
@@ -79,6 +83,11 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         }
         if (m_parameters != null) {
             return;
+        }
+        // LSP4IJ's generic "Debug Adapter Protocol" configuration lists every registered server,
+        // ours ("bbj") too; its options are not ours, and the casts below would throw.
+        if (!(options instanceof BbjDebugRunConfigurationOptions)) {
+            throw new ExecutionException(GENERIC_CONFIGURATION_MESSAGE);
         }
         Path home = bbjHome();
         try {
@@ -140,7 +149,8 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
     /**
      * The top-level session gets {@link BbjDapClient}: it reports a session that did not start
      * without Java class names, and for DWC or BUI opens the browser once the server waits for it.
-     * Child sessions ({@code parentClient != null}) get LSP4IJ's own client.
+     * Child sessions ({@code parentClient != null}), and a generic DAP configuration that names
+     * our server (which {@link #prepare()} refuses), get LSP4IJ's own client.
      * <p>
      * Both get the trace level capped by {@link #capTrace}.
      */
@@ -150,7 +160,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
                                            @NotNull DebugMode debugMode, @NotNull ServerTrace serverTrace,
                                            @Nullable DAPClient parentClient) {
         ServerTrace trace = capTrace(serverTrace);
-        if (parentClient == null) {
+        if (parentClient == null && options instanceof BbjDebugRunConfigurationOptions) {
             String browserUrl = null;
             if (m_launch != null && m_launch.client().isWeb()) {
                 String appUrl = ((BbjDebugRunConfigurationOptions) options).getAppUrl();
