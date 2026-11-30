@@ -138,19 +138,22 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
     }
 
     /**
-     * A DWC or BUI session gets {@link BbjDapClient}, which opens the browser once the server
-     * waits for it. Everything else, child sessions ({@code parentClient != null}) included,
-     * gets LSP4IJ's own client.
+     * The top-level session gets {@link BbjDapClient}: it reports a session that did not start
+     * without Java class names, and for DWC or BUI opens the browser once the server waits for it.
+     * Child sessions ({@code parentClient != null}) get LSP4IJ's own client.
      */
     @Override
     public @NotNull DAPClient createClient(@NotNull DAPDebugProcess debugProcess,
                                            @NotNull Map<String, Object> dapParameters, boolean isDebug,
                                            @NotNull DebugMode debugMode, @NotNull ServerTrace serverTrace,
                                            @Nullable DAPClient parentClient) {
-        if (parentClient == null && m_launch != null && m_launch.client().isWeb()) {
-            String appUrl = ((BbjDebugRunConfigurationOptions) options).getAppUrl();
-            return new BbjDapClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace,
-                BbjDebugLaunch.browserUrl(appUrl, m_launch.debugToken()));
+        if (parentClient == null) {
+            String browserUrl = null;
+            if (m_launch != null && m_launch.client().isWeb()) {
+                String appUrl = ((BbjDebugRunConfigurationOptions) options).getAppUrl();
+                browserUrl = BbjDebugLaunch.browserUrl(appUrl, m_launch.debugToken());
+            }
+            return new BbjDapClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, browserUrl);
         }
         return super.createClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient);
     }

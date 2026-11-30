@@ -145,11 +145,14 @@ class Lsp4ijDapCouplingCanaryTest {
     }
 
     /**
-     * DWC/BUI: {@code BbjDebugAdapterDescriptor.createClient} returns {@code BbjDapClient}, which
-     * chains the browser onto {@code connectToServer}. The chaining relies on LSP4IJ completing
-     * that future after the {@code launch} and {@code configurationDone} responses (0.30.1,
-     * {@code CompletableFuture.allOf} in {@code DAPClient.initialize}); a reflective check cannot
-     * see that, so a changed signature here means re-checking it in the source.
+     * {@code BbjDebugAdapterDescriptor.createClient} returns {@code BbjDapClient} for the top-level
+     * session, which wraps {@code connectToServer}: for DWC/BUI it chains the browser onto it, and
+     * a failure becomes a message without Java class names. The browser relies on LSP4IJ
+     * completing that future after the {@code launch} and {@code configurationDone} responses
+     * (0.30.1, {@code CompletableFuture.allOf} in {@code DAPClient.initialize}); the message relies
+     * on {@code DAPDebugProcess$1.run} printing the failure cause's {@code getMessage()}. A
+     * reflective check cannot see either, so a changed signature here means re-checking both in
+     * the source.
      */
     @Test
     void theClientMembersTheBbjDapClientUsesStillExist() throws Exception {
