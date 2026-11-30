@@ -39,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -283,7 +284,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         if (home == null || home.isBlank()) {
             throw new ExecutionException("BBj home is not set (Settings > Languages & Frameworks > BBj).");
         }
-        Path p = Path.of(home);
+        Path p = toPath(home, "BBj home");
         if (!Files.isDirectory(p)) {
             throw new ExecutionException("BBj home does not exist: " + home);
         }
@@ -305,21 +306,31 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         }
     }
 
-    private @NotNull BbjDebugLaunch createLaunch() {
+    private @NotNull BbjDebugLaunch createLaunch() throws ExecutionException {
         BbjDebugRunConfigurationOptions o = (BbjDebugRunConfigurationOptions) options;
         String program = o.getProgram();
         String cwd = o.getWorkingDirectory();
         if (cwd == null || cwd.isBlank()) {
-            Path parent = Path.of(program).getParent();
+            Path parent = toPath(program, "Program").getParent();
             cwd = RunWorkingDirectory.forFile(environment.getProject().getBasePath(), program,
                 parent == null ? null : parent.toString());
         }
         String config = o.getConfigPath();
         if (config == null || config.isBlank()) {
             String active = ConfigPaths.normalizeSetting(BbjConfigPathService.getInstance().activeConfigPath());
-            config = !active.isEmpty() && Files.isRegularFile(Path.of(active)) ? active : null;
+            config = !active.isEmpty() && Files.isRegularFile(toPath(active, "The config path in the BBj settings"))
+                ? active : null;
         }
         return new BbjDebugLaunch(program, ParametersListUtil.parse(o.getProgramArgs()), cwd, config,
             o.isStopOnEntry(), o.getConsole(), o.getClient());
+    }
+
+    /** {@link Path#of} on text the user typed; a malformed path fails the launch naming the field. */
+    static @NotNull Path toPath(@NotNull String text, @NotNull String field) throws ExecutionException {
+        try {
+            return Path.of(text);
+        } catch (InvalidPathException e) {
+            throw new ExecutionException(field + " is not a valid path: " + text + " (" + e.getReason() + ")", e);
+        }
     }
 }

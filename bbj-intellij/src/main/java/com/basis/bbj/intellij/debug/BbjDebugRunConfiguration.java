@@ -15,6 +15,7 @@ import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
 /**
@@ -65,13 +66,21 @@ public class BbjDebugRunConfiguration extends DAPRunConfigurationBase<BbjDebugRu
         if (program == null || program.isBlank()) {
             throw new RuntimeConfigurationError("Choose the BBj program to debug.");
         }
-        if (!Files.isRegularFile(Path.of(program))) {
+        if (!Files.isRegularFile(toPath(program, "Program"))) {
             throw new RuntimeConfigurationError("Program not found: " + program);
         }
         String home = BbjSettings.getInstance().getState().bbjHomePath;
         if (home == null || home.isBlank()) {
             throw new RuntimeConfigurationError("BBj home is not set (Settings > Languages & Frameworks > BBj).");
         }
+        checkClientFields(o);
+    }
+
+    /**
+     * The fields of the chosen client. Working directory and config.bbx only for client BBJ: for
+     * DWC and BUI the form disables them and the launch does not send them.
+     */
+    static void checkClientFields(@NotNull BbjDebugRunConfigurationOptions o) throws RuntimeConfigurationError {
         if (o.getClient().isWeb()) {
             String url = o.getAppUrl();
             if (url == null || !url.matches("(?i)https?://.+")) {
@@ -79,14 +88,24 @@ public class BbjDebugRunConfiguration extends DAPRunConfigurationBase<BbjDebugRu
                     + "Enterprise Manager, for example http://localhost:8888/webapp/hello (DWC) or "
                     + "http://localhost:8888/apps/hello (BUI).");
             }
+            return;
         }
         String cwd = o.getWorkingDirectory();
-        if (cwd != null && !cwd.isBlank() && !Files.isDirectory(Path.of(cwd))) {
+        if (cwd != null && !cwd.isBlank() && !Files.isDirectory(toPath(cwd, "Working directory"))) {
             throw new RuntimeConfigurationError("Working directory not found: " + cwd);
         }
         String config = o.getConfigPath();
-        if (config != null && !config.isBlank() && !Files.isRegularFile(Path.of(config))) {
+        if (config != null && !config.isBlank() && !Files.isRegularFile(toPath(config, "config.bbx"))) {
             throw new RuntimeConfigurationError("config.bbx not found: " + config);
+        }
+    }
+
+    /** {@link Path#of} on text the user typed; a malformed path is a configuration error naming the field. */
+    static @NotNull Path toPath(@NotNull String text, @NotNull String field) throws RuntimeConfigurationError {
+        try {
+            return Path.of(text);
+        } catch (InvalidPathException e) {
+            throw new RuntimeConfigurationError(field + " is not a valid path: " + text + " (" + e.getReason() + ")");
         }
     }
 }
