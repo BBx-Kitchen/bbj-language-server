@@ -36,7 +36,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 class Lsp4ijVersionPinTest {
 
     private static final Path BUILD_SCRIPT = Paths.get("build.gradle.kts").toAbsolutePath();
-    private static final String GRADLE_PIN_MARKER = "com.redhat.devtools.lsp4ij:";
+    /** The one LSP4IJ version in build.gradle.kts, used by the dependency and runIdeLocal. */
+    private static final String GRADLE_PIN_MARKER = "val lsp4ijVersion = \"";
+    private static final String GRADLE_DEPENDENCY = "plugin(\"com.redhat.devtools.lsp4ij:$lsp4ijVersion\")";
     private static final String VENDOR_PLUGIN_ID = "com.redhat.devtools.lsp4ij";
 
     private static String readGradlePin() {
@@ -49,6 +51,7 @@ class Lsp4ijVersionPinTest {
         } catch (IOException e) {
             throw new UncheckedIOExceptionForTest(BUILD_SCRIPT, e);
         }
+        assertTrue(text.contains(GRADLE_DEPENDENCY), GRADLE_DEPENDENCY + " not found in " + BUILD_SCRIPT);
         int markerIndex = text.indexOf(GRADLE_PIN_MARKER);
         assertTrue(markerIndex >= 0, GRADLE_PIN_MARKER + " not found in " + BUILD_SCRIPT);
         int versionStart = markerIndex + GRADLE_PIN_MARKER.length();
