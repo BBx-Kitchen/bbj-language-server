@@ -48,19 +48,46 @@ class BbjDapEndpointTest {
     }
 
     @Test
-    void parsesTheAddressForms() {
-        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("4711").toString());
-        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse(":4711").toString());
-        assertEquals("localhost:5000", BbjDapEndpoint.parse("localhost:5000").toString());
-        assertEquals("::1", BbjDapEndpoint.parse("[::1]:4711").host());
+    void everyLoopbackHostConnectsTo127001LikeTheServerListens() {
+        // BBjDapWrapper.startFromProperty listens on 127.0.0.1:<port> for any loopback host.
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("127.0.0.1:4711").toString());
+        assertEquals("127.0.0.1:5000", BbjDapEndpoint.parse("localhost:5000").toString());
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("LocalHost:4711").toString());
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("127.1.2.3:4711").toString());
+        assertEquals("127.0.0.1", BbjDapEndpoint.parse("[::1]:4711").host());
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("::1:4711").toString());
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("[0:0:0:0:0:0:0:1]:4711").toString());
     }
 
     @Test
-    void rejectsABadAddressWithTheKeyInTheMessage() {
-        for (String bad : new String[] {"127.0.0.1:", "host:port", "127.0.0.1:0", "127.0.0.1:70000"}) {
+    void aValueTheServerRejectsSaysItStartsNoServerAndShowsTheExpectedForm() {
+        // The server needs a colon after a non-empty host: a bare port or ":port" starts nothing.
+        for (String bad : new String[] {"4711", ":4711", "127.0.0.1:", "host:port", "127.0.0.1: 4711"}) {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> BbjDapEndpoint.parse(bad), bad);
             assertTrue(ex.getMessage().contains(BbjDapEndpoint.ADDRESS_PROPERTY), ex.getMessage());
+            assertTrue(ex.getMessage().contains("starts no DAP server"), ex.getMessage());
+            assertTrue(ex.getMessage().contains("127.0.0.1:4711"), ex.getMessage());
+        }
+    }
+
+    @Test
+    void aPortOutOfRangeIsRejected() {
+        for (String bad : new String[] {"127.0.0.1:0", "127.0.0.1:70000"}) {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> BbjDapEndpoint.parse(bad), bad);
+            assertTrue(ex.getMessage().contains("1 to 65535"), ex.getMessage());
+        }
+    }
+
+    @Test
+    void aHostThatIsNotLiterallyLoopbackIsRejectedWithoutALookup() {
+        for (String bad : new String[] {"0.0.0.0:4711", "192.168.1.5:4711", "example.com:4711",
+                "128.0.0.1:4711", "127.0.0.256:4711", "[fe80::1]:4711", "[::]:4711", "[127.0.0.1]:4711"}) {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> BbjDapEndpoint.parse(bad), bad);
+            assertTrue(ex.getMessage().contains("loopback"), ex.getMessage());
+            assertTrue(ex.getMessage().contains("starts no DAP server"), ex.getMessage());
         }
     }
 

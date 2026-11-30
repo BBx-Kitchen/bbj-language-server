@@ -5,8 +5,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -29,19 +31,21 @@ public final class BbjDapEndpoint {
     /** The secret file BBjServices writes at each start, in {@code <BBj home>/cfg}. */
     public static final String SECRET_FILE = "dap-server.secret";
 
+    /** Where BBjServices listens, whatever loopback host the property names (BBjDapWrapper.startFromProperty). */
     public static final String DEFAULT_HOST = "127.0.0.1";
     public static final int DEFAULT_PORT = 4711;
 
-    private final String m_host;
+    private static final String EXPECTED = "expected host:port such as " + DEFAULT_HOST + ":" + DEFAULT_PORT;
+
     private final int m_port;
 
-    BbjDapEndpoint(@NotNull String host, int port) {
-        m_host = host;
+    BbjDapEndpoint(int port) {
         m_port = port;
     }
 
+    /** Always {@link #DEFAULT_HOST}: BBjServices listens there for every loopback host it accepts. */
     public @NotNull String host() {
-        return m_host;
+        return DEFAULT_HOST;
     }
 
     public int port() {
@@ -53,7 +57,7 @@ public final class BbjDapEndpoint {
      * file has no {@link #ADDRESS_PROPERTY}, which means BBjServices starts no DAP server.
      *
      * @throws IOException when BBj.properties cannot be read
-     * @throws IllegalArgumentException when the property is not {@code host:port}
+     * @throws IllegalArgumentException when BBjServices would start no DAP server with the value ({@link #parse})
      */
     public static @Nullable BbjDapEndpoint fromBbjHome(@NotNull Path bbjHome) throws IOException {
         Properties props = new Properties();
@@ -65,32 +69,63 @@ public final class BbjDapEndpoint {
     }
 
     /**
-     * Parses {@code host:port}, {@code :port} or a bare {@code port}; a missing host means
-     * {@link #DEFAULT_HOST}. IPv6 hosts are written in brackets: {@code [::1]:4711}.
+     * Parses the property as BBjServices does ({@code BBjDapWrapper.startFromProperty}): {@code
+     * host:port} split at the last colon, a non-empty host that is a loopback address, and then
+     * the server listens on {@code 127.0.0.1:<port>} whatever the host. A value the server rejects
+     * starts no server, so it is rejected here with that reason rather than connected to.
+     * <p>
+     * The server resolves the host with {@code InetAddress.getByName}; this runs on the way to a
+     * launch, possibly on the EDT, so it does no DNS lookup and accepts only the literal loopback
+     * forms: {@code 127.x.x.x}, {@code localhost}, and IPv6 loopback ({@code ::1}, also in brackets).
      */
     static @NotNull BbjDapEndpoint parse(@NotNull String value) {
-        String host = DEFAULT_HOST;
-        String port = value;
         int colon = value.lastIndexOf(':');
-        if (colon >= 0) {
-            port = value.substring(colon + 1);
-            String h = value.substring(0, colon).trim();
-            if (h.startsWith("[") && h.endsWith("]")) {
-                h = h.substring(1, h.length() - 1);
+        if (colon <= 0) {
+            throw invalid(value, "BBjServices starts no DAP server with that value; " + EXPECTED);
+        }
+        String host = value.substring(0, colon);
+        int port;
+        try {
+            port = Integer.parseInt(value.substring(colon + 1));
+        } catch (NumberFormatException e) {
+            throw invalid(value, "BBjServices starts no DAP server with that value; " + EXPECTED);
+        }
+        if (port < 1 || port > 65535) {
+            throw invalid(value, "the port must be 1 to 65535; " + EXPECTED);
+        }
+        if (!isLiteralLoopback(host)) {
+            throw invalid(value, "BBjServices starts no DAP server with that value: the host must be a "
+                + "loopback address (127.0.0.1, ::1 or localhost); " + EXPECTED);
+        }
+        return new BbjDapEndpoint(port);
+    }
+
+    private static IllegalArgumentException invalid(String value, String reason) {
+        return new IllegalArgumentException(ADDRESS_PROPERTY + " is \"" + value + "\": " + reason);
+    }
+
+    /** Loopback without a name lookup: 127.x.x.x, localhost, or an IPv6 literal that is loopback. */
+    static boolean isLiteralLoopback(@NotNull String host) {
+        if (host.equalsIgnoreCase("localhost")) {
+            return true;
+        }
+        if (host.matches("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")) {
+            for (String octet : host.split("\\.")) {
+                if (Integer.parseInt(octet) > 255) {
+                    return false;
+                }
             }
-            if (!h.isEmpty()) {
-                host = h;
-            }
+            return true;
+        }
+        String v6 = host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
+        if (!v6.contains(":")) {
+            return false;
         }
         try {
-            int p = Integer.parseInt(port.trim());
-            if (p < 1 || p > 65535) {
-                throw new NumberFormatException();
-            }
-            return new BbjDapEndpoint(host, p);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(ADDRESS_PROPERTY + " is \"" + value
-                + "\", expected host:port such as 127.0.0.1:4711");
+            // In brackets InetAddress parses an IPv6 literal and never looks the name up.
+            return InetAddress.getByName("[" + v6 + "]").isLoopbackAddress();
+        } catch (UnknownHostException e) {
+            return false;
         }
     }
 
@@ -119,7 +154,7 @@ public final class BbjDapEndpoint {
      */
     public boolean isReachable(int timeoutMillis) {
         try (Socket s = new Socket()) {
-            s.connect(new InetSocketAddress(m_host, m_port), timeoutMillis);
+            s.connect(new InetSocketAddress(DEFAULT_HOST, m_port), timeoutMillis);
             return true;
         } catch (IOException e) {
             return false;
@@ -128,6 +163,6 @@ public final class BbjDapEndpoint {
 
     @Override
     public String toString() {
-        return m_host + ":" + m_port;
+        return DEFAULT_HOST + ":" + m_port;
     }
 }
