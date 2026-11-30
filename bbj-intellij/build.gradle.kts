@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 
 plugins {
@@ -17,6 +18,10 @@ java {
         languageVersion = JavaLanguageVersion.of(21)
     }
 }
+
+// The LSP4IJ the plugin compiles, tests and runs against (dependency and runIdeLocal below). The
+// debugger refuses an older one at run time: BbjDebugAdapterDescriptor.MIN_LSP4IJ_VERSION.
+val lsp4ijVersion = "0.30.1"
 
 repositories {
     mavenCentral()
@@ -40,7 +45,7 @@ dependencies {
         // resolves at run time (no version attribute exists on <depends>), so this pin decides
         // only what the code compiles and tests against. Tracking the Marketplace's current
         // release keeps that classpath aligned with what users actually run (#571).
-        plugin("com.redhat.devtools.lsp4ij:0.30.1")
+        plugin("com.redhat.devtools.lsp4ij:$lsp4ijVersion")
         pluginVerifier()
         zipSigner()
     }
@@ -81,7 +86,7 @@ intellijPlatform {
               <li>Breakpoints, stepping, frames and variables (arrays, templates, objects), watches and expressions, program output</li>
               <li>DWC and BUI apps: the browser opens with a debug token once the breakpoints are set</li>
               <li>Needs a BBjServices with its debug server switched on (com.basis.debugServer.addr in BBj.properties); not yet in a released BBj</li>
-              <li>Requires IntelliJ IDEA 2025.3 or later and LSP4IJ 0.30.1</li>
+              <li>Requires IntelliJ IDEA 2025.3 or later and LSP4IJ $lsp4ijVersion or later</li>
             </ul>
             <h3>Formatting and Denumber for BBj files</h3>
             <ul>
@@ -106,7 +111,12 @@ intellijPlatform {
 
     pluginVerification {
         ides {
+            // recommended() takes the newest release of each major version from sinceBuild on,
+            // so for 2025.3 that is the newest patch, not the first release that sinceBuild = 253
+            // admits. 2025.3 = build 253.28294.334, the first 2025.3 release (JetBrains product
+            // releases list, 2026-11-30).
             recommended()
+            create(IntelliJPlatformType.IntellijIdea, "2025.3")
         }
     }
 
@@ -162,6 +172,9 @@ val verifyLanguageServerBundle by tasks.registering {
         val packagingRequested = gradle.taskGraph.hasTask(":buildPlugin") ||
             gradle.taskGraph.hasTask(":prepareSandbox") ||
             gradle.taskGraph.hasTask(":runIde") ||
+            // runIdeLocal (registered below only with -PrunIdeLocalPath) and its own sandbox.
+            gradle.taskGraph.hasTask(":runIdeLocal") ||
+            gradle.taskGraph.hasTask(":prepareSandbox_runIdeLocal") ||
             gradle.taskGraph.hasTask(":assemble") ||
             gradle.taskGraph.hasTask(":build")
         if (packagingRequested && (!bundleFile.exists() || bundleFile.length() == 0L)) {
@@ -258,7 +271,7 @@ providers.gradleProperty("runIdeLocalPath").orNull?.let { localIde ->
     intellijPlatformTesting.runIde.register("runIdeLocal") {
         localPath = file(localIde)
         plugins {
-            plugin("com.redhat.devtools.lsp4ij", "0.30.1")
+            plugin("com.redhat.devtools.lsp4ij", lsp4ijVersion)
         }
     }
 }
