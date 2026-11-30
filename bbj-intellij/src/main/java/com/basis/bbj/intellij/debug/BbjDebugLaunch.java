@@ -15,8 +15,11 @@ import java.util.UUID;
  * The arguments of one DAP {@code launch} request to the BBj DAP server, built from a BBj Debug
  * run configuration. The server checks every field (dapserver {@code BbjDebugSession.launch}); this
  * class only gives each the JSON type the server expects and leaves empty fields out, so the
- * server's own defaults apply (working directory: the program's; config: BBj's own; console:
- * a SysConsole window).
+ * server's own defaults apply (config: BBj's own; console: a SysConsole window).
+ * <p>
+ * The working directory is normally sent for a BBj launch: an empty field in the configuration
+ * means {@code RunWorkingDirectory.forFile} (BbjDebugAdapterDescriptor), the project directory
+ * when the program lies inside the project, else the program's directory, as Run As BBj Program.
  */
 public final class BbjDebugLaunch {
 
@@ -66,7 +69,7 @@ public final class BbjDebugLaunch {
     /**
      * @param program   absolute path of the .bbj program (for DWC/BUI: shown as the program's name)
      * @param args      program arguments (ARGV(1), ARGV(2), ...), already split
-     * @param cwd       working directory, or null/blank for the program's directory
+     * @param cwd       working directory, or null/blank for the server's default (the program's directory)
      * @param config    config.bbx, or null/blank for BBj's own
      * @param client    BBJ, DWC or BUI; for DWC and BUI a fresh debug token is made
      */

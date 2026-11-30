@@ -59,7 +59,8 @@ public class BbjDebugSettingsEditor extends SettingsEditor<BbjDebugRunConfigurat
             }
         });
         m_appUrl.getEmptyText().setText("http://localhost:8888/webapp/myapp (DWC) or .../apps/myapp (BUI)");
-        m_workingDirectory.getTextField().setToolTipText("Empty: the program's directory");
+        m_workingDirectory.getTextField().setToolTipText("Empty: the project directory if the program is in the "
+            + "project, else the program's directory (as Run As BBj Program)");
         m_config.getTextField().setToolTipText("Empty: the config path from the BBj settings, else BBj's own config.bbx");
         m_client.addActionListener(e -> updateEnabled());
 
