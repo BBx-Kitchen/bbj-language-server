@@ -82,7 +82,7 @@ intellijPlatform {
         changeNotes = """
             <h3>Debugger for BBj programs (prototype)</h3>
             <ul>
-              <li>Debug As BBj Program (Ctrl+Alt+G) in the editor menu and the Project view's BBj Run submenu, and a BBj Debug run configuration</li>
+              <li>Debug As BBj Program in the editor menu and the Project view's BBj Run submenu, and a BBj Debug run configuration</li>
               <li>Breakpoints, stepping, frames and variables (arrays, templates, objects), watches and expressions, program output</li>
               <li>DWC and BUI apps: the browser opens with a debug token once the breakpoints are set</li>
               <li>Needs a BBjServices with its debug server switched on (com.basis.debugServer.addr in BBj.properties); not yet in a released BBj</li>
