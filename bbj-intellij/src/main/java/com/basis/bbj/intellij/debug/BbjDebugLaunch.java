@@ -3,6 +3,8 @@ package com.basis.bbj.intellij.debug;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -134,6 +136,25 @@ public final class BbjDebugLaunch {
             url = url.substring(0, hash);
         }
         return url + (url.contains("?") ? "&" : "?") + "bbjdebug=" + debugToken + fragment;
+    }
+
+    /**
+     * The host of a DWC/BUI app URL if it is not this machine, else null. The browser sends the
+     * debug token to that host, so a launch asks first (BbjDebugAdapterDescriptor). Local means
+     * localhost, 127.x.x.x or IPv6 loopback, by their literal forms (no name lookup). A URL
+     * without a readable host is not local; its text is returned instead.
+     */
+    public static @Nullable String remoteHost(@NotNull String appUrl) {
+        String host;
+        try {
+            host = new URI(appUrl.trim()).getHost();
+        } catch (URISyntaxException e) {
+            host = null;
+        }
+        if (host == null || host.isEmpty()) {
+            return appUrl.trim();
+        }
+        return BbjDapEndpoint.isLiteralLoopback(host) ? null : host;
     }
 
     private static String blankToNull(String s) {

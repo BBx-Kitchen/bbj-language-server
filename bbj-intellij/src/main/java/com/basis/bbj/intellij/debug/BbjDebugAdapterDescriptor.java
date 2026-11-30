@@ -14,11 +14,13 @@ import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.ide.plugins.IdeaPluginDescriptor;
 import com.intellij.ide.plugins.PluginManagerCore;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.util.ThrowableComputable;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -103,6 +105,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
             throw new ExecutionException(GENERIC_CONFIGURATION_MESSAGE);
         }
         checkLsp4ijVersion();
+        confirmRemoteAppUrl((BbjDebugRunConfigurationOptions) options);
         // On the EDT (checked with javap, 2026-11-30): ExecutionManagerImpl.doStartRunProfile
         // (IntelliJ 2025.3.6.3) posts the start with Application.invokeLater; it calls
         // AsyncProgramRunner.execute -> DAPDebugRunner.execute -> doExecute ->
@@ -123,6 +126,36 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
             }
         } else {
             connect();
+        }
+    }
+
+    /**
+     * For DWC/BUI with an app URL on another host, asks once before anything is started: the
+     * browser will send the one-time debug token there. Asked here, on the EDT before the
+     * progress of {@link #prepare()}, so that no token exists, let alone leaves, before the user
+     * agrees. Cancel ends the launch quietly.
+     */
+    private void confirmRemoteAppUrl(@NotNull BbjDebugRunConfigurationOptions o) throws ExecutionException {
+        String url = o.getAppUrl();
+        if (!o.getClient().isWeb() || url == null || url.isBlank()) {
+            return;
+        }
+        String host = BbjDebugLaunch.remoteHost(url);
+        if (host == null) {
+            return;
+        }
+        boolean[] open = {false};
+        Runnable ask = () -> open[0] = Messages.showYesNoDialog(environment.getProject(),
+            "The one-time debug token of this session will be sent to " + host
+                + ", which is not this machine. Open " + url + " with it?",
+            "BBj Debug", "Open", "Cancel", Messages.getWarningIcon()) == Messages.YES;
+        if (ApplicationManager.getApplication().isDispatchThread()) {
+            ask.run();
+        } else {
+            ApplicationManager.getApplication().invokeAndWait(ask, ModalityState.defaultModalityState());
+        }
+        if (!open[0]) {
+            throw new RunCanceledByUserException();
         }
     }
 

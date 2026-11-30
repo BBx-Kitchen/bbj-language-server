@@ -83,4 +83,22 @@ class BbjDebugLaunchTest {
         assertEquals("http://h/webapp/hello?bbjdebug=" + TOKEN + "#top",
             BbjDebugLaunch.browserUrl("http://h/webapp/hello#top", TOKEN));
     }
+
+    @Test
+    void anAppUrlOnThisMachineHasNoRemoteHost() {
+        for (String local : new String[] {"http://localhost:8888/webapp/hello", "https://LOCALHOST/apps/x",
+                "http://127.0.0.1:8888/webapp/hello", "http://127.0.1.1/apps/x", "http://[::1]:8888/webapp/hello",
+                " http://localhost:8888/apps/hello "}) {
+            assertNull(BbjDebugLaunch.remoteHost(local), local);
+        }
+    }
+
+    @Test
+    void anAppUrlOnAnotherHostNamesThatHost() {
+        assertEquals("bbj.example.com", BbjDebugLaunch.remoteHost("https://bbj.example.com/webapp/hello"));
+        assertEquals("192.168.1.5", BbjDebugLaunch.remoteHost("http://192.168.1.5:8888/apps/hello"));
+        assertEquals("[fe80::1]", BbjDebugLaunch.remoteHost("http://[fe80::1]:8888/apps/hello"));
+        // No readable host: not local; the text is shown instead.
+        assertEquals("http://exa mple/x", BbjDebugLaunch.remoteHost("http://exa mple/x"));
+    }
 }
