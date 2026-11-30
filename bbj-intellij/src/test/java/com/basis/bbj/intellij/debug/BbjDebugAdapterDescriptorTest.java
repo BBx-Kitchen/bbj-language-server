@@ -8,7 +8,9 @@ import com.redhat.devtools.lsp4ij.settings.ServerTrace;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BbjDebugAdapterDescriptorTest {
 
@@ -28,6 +30,19 @@ class BbjDebugAdapterDescriptorTest {
         assertEquals(BbjDebugAdapterDescriptor.GENERIC_CONFIGURATION_MESSAGE, ex.getMessage());
         // getServerReadyConfig cannot throw; it keeps the error for startServer and returns a placeholder.
         assertEquals(0, d.getServerReadyConfig(DebugMode.LAUNCH).getPort());
+    }
+
+    @Test
+    void lsp4ijVersionsAreComparedNumerically() {
+        assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.30.1"));
+        assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.30.2"));
+        assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.31.0"));
+        assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("1.0.0"));
+        assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.100.0"));
+        assertFalse(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.30.0"));
+        assertFalse(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.21.0"));
+        assertFalse(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.4.0"));
+        assertFalse(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.30"));
     }
 
     @Test

@@ -10,8 +10,12 @@ import com.intellij.execution.configurations.RunConfigurationOptions;
 import com.intellij.execution.process.NopProcessHandler;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
+import com.intellij.ide.plugins.IdeaPluginDescriptor;
+import com.intellij.ide.plugins.PluginManagerCore;
+import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.util.execution.ParametersListUtil;
 import com.redhat.devtools.lsp4ij.dap.DAPDebugProcess;
@@ -42,6 +46,10 @@ import java.util.Map;
 public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     private static final int CONNECT_CHECK_MILLIS = 2000;
+
+    private static final String LSP4IJ_PLUGIN_ID = "com.redhat.devtools.lsp4ij";
+    /** The LSP4IJ this package is built and checked against (build.gradle.kts, lsp4ijVersion). */
+    static final String MIN_LSP4IJ_VERSION = "0.30.1";
 
     static final String GENERIC_CONFIGURATION_MESSAGE = "BBj programs are debugged with a BBj Debug run "
         + "configuration (Run > Edit Configurations > + > BBj Debug), not with a generic Debug Adapter "
@@ -89,6 +97,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         if (!(options instanceof BbjDebugRunConfigurationOptions)) {
             throw new ExecutionException(GENERIC_CONFIGURATION_MESSAGE);
         }
+        checkLsp4ijVersion();
         Path home = bbjHome();
         try {
             m_endpoint = BbjDapEndpoint.fromBbjHome(home);
@@ -184,6 +193,25 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
     /** The launch of this session; for DWC/BUI it carries the token the browser URL needs. */
     public @Nullable BbjDebugLaunch getLaunch() {
         return m_launch;
+    }
+
+    /**
+     * plugin.xml cannot ask for a minimum version of a plugin it depends on, so an older LSP4IJ
+     * would load and then fail in the middle of a session on a missing method. A clear message
+     * instead, before anything is started.
+     */
+    private static void checkLsp4ijVersion() throws ExecutionException {
+        IdeaPluginDescriptor lsp4ij = PluginManagerCore.getPlugin(PluginId.getId(LSP4IJ_PLUGIN_ID));
+        String installed = lsp4ij == null ? null : lsp4ij.getVersion();
+        if (installed != null && !isSupportedLsp4ijVersion(installed)) {
+            throw new ExecutionException("The BBj debugger needs LSP4IJ " + MIN_LSP4IJ_VERSION
+                + " or later; installed: " + installed + ". Update LSP4IJ in Settings > Plugins.");
+        }
+    }
+
+    /** Whether {@code version} is {@link #MIN_LSP4IJ_VERSION} or later, compared number by number. */
+    static boolean isSupportedLsp4ijVersion(@NotNull String version) {
+        return StringUtil.compareVersionNumbers(version, MIN_LSP4IJ_VERSION) >= 0;
     }
 
     private static @NotNull Path bbjHome() throws ExecutionException {
