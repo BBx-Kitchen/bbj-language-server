@@ -1,11 +1,15 @@
 package com.basis.bbj.intellij.debug;
 
+import com.intellij.xdebugger.XDebugSession;
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.net.ConnectException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -40,6 +44,21 @@ class BbjDapClientTest {
         Throwable seen = new CompletionException(new ConnectException("Connection refused"));
         assertEquals("The BBj debug session did not start: Connection refused",
             BbjDapClient.startFailureMessage(seen));
+    }
+
+    @Test
+    void enablePauseSwitchesOnIntelliJsPauseAction() {
+        // LSP4IJ 0.30.1 never calls setPauseActionSupported, so IntelliJ showed no Pause
+        // (2026-11-30). A proxy records the calls; XDebugSession is an interface.
+        List<String> calls = new ArrayList<>();
+        XDebugSession session = (XDebugSession) Proxy.newProxyInstance(
+            XDebugSession.class.getClassLoader(), new Class<?>[] {XDebugSession.class},
+            (proxy, method, args) -> {
+                calls.add(method.getName() + (args == null ? "" : List.of(args)));
+                return null;
+            });
+        BbjDapClient.enablePause(session);
+        assertEquals(List.of("setPauseActionSupported[true]"), calls);
     }
 
     @Test

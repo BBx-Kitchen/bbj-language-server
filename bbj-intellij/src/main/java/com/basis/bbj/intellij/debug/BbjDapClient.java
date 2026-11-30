@@ -4,6 +4,7 @@ import com.intellij.execution.ui.ConsoleViewContentType;
 import com.intellij.ide.BrowserUtil;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProgressIndicator;
+import com.intellij.xdebugger.XDebugSession;
 import com.redhat.devtools.lsp4ij.dap.DAPDebugProcess;
 import com.redhat.devtools.lsp4ij.dap.DebugMode;
 import com.redhat.devtools.lsp4ij.dap.client.DAPClient;
@@ -37,6 +38,14 @@ import java.util.concurrent.CompletableFuture;
  * plain exception of ours). When the future is cancelled, LSP4IJ stops the session and prints
  * nothing. So this client prints its own line ({@link #startFailureMessage}), unless the server's
  * message is already there, and cancels the future.
+ * <p>
+ * <b>Pause:</b> IntelliJ offers Pause only after the debug process calls
+ * {@link XDebugSession#setPauseActionSupported}(true); the default is off (2025.3:
+ * {@code XDebugSessionImpl.isPauseActionSupported} reads a flag that starts false). LSP4IJ 0.30.1
+ * implements {@code DAPDebugProcess.startPausing()} (sends DAP {@code pause}) but never sets the
+ * flag, so without this client no BBj session could be paused (seen 2026-11-30: no Pause while
+ * an endless loop ran). The BBj DAP server answers {@code pause}, so this client switches it on
+ * once the session has started.
  */
 public class BbjDapClient extends DAPClient {
 
@@ -72,6 +81,7 @@ public class BbjDapClient extends DAPClient {
                     result.cancel(false);
                     return;
                 }
+                enablePause(m_debugProcess.getSession());
                 if (m_browserUrl != null) {
                     openBrowser();
                 }
@@ -122,6 +132,11 @@ public class BbjDapClient extends DAPClient {
             message = root.getClass().getSimpleName();
         }
         return "The BBj debug session did not start: " + message;
+    }
+
+    /** Lets IntelliJ offer Pause for this session (see the class comment). */
+    static void enablePause(@NotNull XDebugSession session) {
+        session.setPauseActionSupported(true);
     }
 
     private void openBrowser() {
