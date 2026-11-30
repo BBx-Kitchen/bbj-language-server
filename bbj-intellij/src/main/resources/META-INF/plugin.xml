@@ -135,7 +135,8 @@
         <!-- BBj debugger: debug the current file through the DAP server in BBjServices.
              Defined after Compile and Denumber so that it lands directly after Run As DWC
              (Compile is also anchored after runDwc). Ctrl+Alt+G: Run As BBj Program is Alt+G
-             (Kevin, 2026-11-27); free in the Default and macOS keymaps of IntelliJ 2024.2. -->
+             (Kevin, 2026-11-27); not bound in the platform's $default and "Mac OS X 10.5+" keymaps
+             of IntelliJ 2025.3.6.3 (checked 2026-11-30; other bundled plugins not checked). -->
         <action id="bbj.debug"
                 class="com.basis.bbj.intellij.debug.BbjDebugAction"
                 text="Debug As BBj Program"
