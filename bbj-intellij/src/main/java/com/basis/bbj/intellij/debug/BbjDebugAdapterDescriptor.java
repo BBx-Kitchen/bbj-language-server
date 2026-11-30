@@ -11,10 +11,8 @@ import com.intellij.execution.configurations.RunConfigurationOptions;
 import com.intellij.execution.process.NopProcessHandler;
 import com.intellij.execution.process.ProcessHandler;
 import com.intellij.execution.runners.ExecutionEnvironment;
-import com.intellij.ide.plugins.PluginManager;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
-import com.intellij.openapi.extensions.PluginDescriptor;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressManager;
@@ -265,17 +263,39 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
      * would load and then fail in the middle of a session on a missing method. A clear message
      * instead, before anything is started.
      * <p>
-     * LSP4IJ is found through one of its classes: {@code PluginManagerCore.getPlugin(PluginId)} is
-     * internal API from IntelliJ 2026.2 on (plugin verifier, 2026-11-30), {@code getPluginByClass}
-     * is public.
+     * The version is read from the {@code META-INF/plugin.xml} in the jar that holds LSP4IJ's
+     * {@code DAPDebugProcess}: both platform ways to look a plugin up, {@code
+     * PluginManagerCore.getPlugin(PluginId)} and {@code PluginManager.getPluginByClass}, are internal
+     * API from IntelliJ 2026.2 on (plugin verifier, 2026-11-30). If the file cannot be read, the
+     * check is skipped rather than blocking a launch.
      */
     private static void checkLsp4ijVersion() throws ExecutionException {
-        PluginDescriptor lsp4ij = PluginManager.getPluginByClass(DAPDebugProcess.class);
-        String installed = lsp4ij == null ? null : lsp4ij.getVersion();
+        String installed = lsp4ijVersion();
         if (installed != null && !isSupportedLsp4ijVersion(installed)) {
             throw new ExecutionException("The BBj debugger needs LSP4IJ " + MIN_LSP4IJ_VERSION
                 + " or later; installed: " + installed + ". Update LSP4IJ in Settings > Plugins.");
         }
+    }
+
+    /** The installed LSP4IJ's version from its own plugin.xml, or null when it cannot be read. */
+    static @Nullable String lsp4ijVersion() {
+        java.net.URL cls = DAPDebugProcess.class.getResource("DAPDebugProcess.class");
+        if (cls == null || !"jar".equals(cls.getProtocol())) {
+            return null;
+        }
+        String s = cls.toString();
+        try (java.io.InputStream in = new java.net.URI(s.substring(0, s.indexOf("!/") + 2) + "META-INF/plugin.xml")
+                .toURL().openStream()) {
+            return versionFromPluginXml(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The {@code <version>} of a plugin.xml, or null. */
+    static @Nullable String versionFromPluginXml(@NotNull String xml) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<version>\\s*([^<\\s]+)\\s*</version>").matcher(xml);
+        return m.find() ? m.group(1) : null;
     }
 
     /** Whether {@code version} is {@link #MIN_LSP4IJ_VERSION} or later, compared number by number. */

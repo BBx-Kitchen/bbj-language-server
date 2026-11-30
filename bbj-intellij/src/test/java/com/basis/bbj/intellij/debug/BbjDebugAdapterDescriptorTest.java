@@ -33,6 +33,15 @@ class BbjDebugAdapterDescriptorTest {
     }
 
     @Test
+    void theInstalledLsp4ijVersionIsReadFromItsOwnJar() {
+        // LSP4IJ is on the test classpath as its jar, as in the IDE.
+        assertEquals("0.30.1", BbjDebugAdapterDescriptor.lsp4ijVersion());
+        assertEquals("1.2.3", BbjDebugAdapterDescriptor.versionFromPluginXml(
+            "<idea-plugin><id>x</id><version> 1.2.3 </version></idea-plugin>"));
+        assertEquals(null, BbjDebugAdapterDescriptor.versionFromPluginXml("<idea-plugin/>"));
+    }
+
+    @Test
     void lsp4ijVersionsAreComparedNumerically() {
         assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.30.1"));
         assertTrue(BbjDebugAdapterDescriptor.isSupportedLsp4ijVersion("0.30.2"));
