@@ -91,7 +91,8 @@ public final class BbjDebugLaunch {
 
     /**
      * The {@code launch} arguments, the secret included. The map goes only to the DAP server;
-     * it must not be logged (LSP4IJ's DAP trace prints it, so the trace stays off by default).
+     * it must not be logged. LSP4IJ's DAP trace prints it at level {@code verbose}, so
+     * {@code BbjDebugAdapterDescriptor.capTrace} never lets a session trace above {@code messages}.
      */
     public @NotNull Map<String, Object> toDapParameters(@NotNull String secret) {
         Map<String, Object> p = new LinkedHashMap<>();

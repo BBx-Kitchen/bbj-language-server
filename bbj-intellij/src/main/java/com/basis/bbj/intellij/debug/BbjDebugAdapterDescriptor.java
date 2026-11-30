@@ -141,21 +141,34 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
      * The top-level session gets {@link BbjDapClient}: it reports a session that did not start
      * without Java class names, and for DWC or BUI opens the browser once the server waits for it.
      * Child sessions ({@code parentClient != null}) get LSP4IJ's own client.
+     * <p>
+     * Both get the trace level capped by {@link #capTrace}.
      */
     @Override
     public @NotNull DAPClient createClient(@NotNull DAPDebugProcess debugProcess,
                                            @NotNull Map<String, Object> dapParameters, boolean isDebug,
                                            @NotNull DebugMode debugMode, @NotNull ServerTrace serverTrace,
                                            @Nullable DAPClient parentClient) {
+        ServerTrace trace = capTrace(serverTrace);
         if (parentClient == null) {
             String browserUrl = null;
             if (m_launch != null && m_launch.client().isWeb()) {
                 String appUrl = ((BbjDebugRunConfigurationOptions) options).getAppUrl();
                 browserUrl = BbjDebugLaunch.browserUrl(appUrl, m_launch.debugToken());
             }
-            return new BbjDapClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, browserUrl);
+            return new BbjDapClient(debugProcess, dapParameters, isDebug, debugMode, trace, browserUrl);
         }
-        return super.createClient(debugProcess, dapParameters, isDebug, debugMode, serverTrace, parentClient);
+        return super.createClient(debugProcess, dapParameters, isDebug, debugMode, trace, parentClient);
+    }
+
+    /**
+     * {@code verbose} becomes {@code messages}. At {@code verbose} LSP4IJ's TracingMessageConsumer
+     * (0.30.1) prints every message with "Params: ..." in the Debug console, which would show the
+     * {@code launch} request's {@code secret} and {@code debugToken}; at {@code messages} it prints
+     * only the method names.
+     */
+    static @NotNull ServerTrace capTrace(@NotNull ServerTrace trace) {
+        return trace == ServerTrace.verbose ? ServerTrace.messages : trace;
     }
 
     /** The launch of this session; for DWC/BUI it carries the token the browser URL needs. */
