@@ -54,9 +54,12 @@ class Lsp4ijDapCouplingCanaryTest {
 
     @Test
     void theExperimentalMarkersOnTheDapClassesAreExactlyTheMeasuredOnes() {
-        assertTrue(referencesAnnotation(DebugAdapterDescriptorFactory.class, EXPERIMENTAL_DESCRIPTOR),
-            "DebugAdapterDescriptorFactory is no longer marked experimental -- the DAP API may have "
-                + "graduated; re-audit the debug package against the stable contract");
+        // Exactly the class itself, no member (javap -v -p on the 0.30.1 jar, 2026-11-30: one
+        // RuntimeInvisibleAnnotations ApiStatus$Experimental, on the class).
+        assertEquals(java.util.Set.of("<class>"),
+            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(DebugAdapterDescriptorFactory.class, EXPERIMENTAL_DESCRIPTOR),
+            "DebugAdapterDescriptorFactory's experimental markers changed -- the DAP API may have "
+                + "graduated or narrowed; re-audit the debug package against the stable contract");
         for (Class<?> type : new Class<?>[] {
                 DebugAdapterDescriptor.class, ServerReadyConfig.class, DAPProcessTerminatedListener.class,
                 DAPRunConfigurationBase.class, DAPRunConfigurationOptionsBase.class,
