@@ -171,7 +171,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         if (m_endpoint == null) {
             throw new ExecutionException("BBjServices has no DAP server switched on. Set "
                 + BbjDapEndpoint.ADDRESS_PROPERTY + "=127.0.0.1:4711 in " + home.resolve("cfg/BBj.properties")
-                + " and restart BBjServices.");
+                + " and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjdap).");
         }
         if (!m_endpoint.isReachable(CONNECT_CHECK_MILLIS)) {
             throw new ExecutionException("The BBj DAP server is not reachable at " + m_endpoint
