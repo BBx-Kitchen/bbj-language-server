@@ -108,6 +108,7 @@ Take the full tour:
 
 - BBj 25.00 or higher, with BBjServices running locally
 - Java 17 or higher
+- For debugging in VS Code: a BBj with the DAP debugger (`bbjdap`) and `com.basis.debugServer.addr` set
 - BBj 26.03 or higher for live compiler diagnostics (an earlier BBj keeps the save-time compiler
   check)
 - Visual Studio Code 1.101.0 or higher

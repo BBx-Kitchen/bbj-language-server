@@ -1,0 +1,191 @@
+---
+sidebar_position: 8
+title: Debugging
+---
+
+# Debugging BBj Programs
+
+The BBj extension debugs BBj programs in VS Code: breakpoints, stepping, the call stack, variables,
+watch expressions, hover and the Debug Console. It talks to the debug server inside BBjServices.
+
+## Your programs need no changes
+
+The debugger runs a program the way **Run As BBj Program** runs it: in a SysConsole window, with the
+same working directory (the workspace folder that contains the program, else the program's
+directory) and the same `config.bbx` (the config file the extension resolved: the `bbj.configPath`
+setting, else the one in `bbj.home`). A program that has worked for years runs the same under the
+debugger. GUI programs, `INPUT`, `PRINT` and `CALL` all work as they always have. Nothing is added to
+the source, and no `launch.json` is needed.
+
+## Requirements
+
+- A BBj with the DAP debugger: the debug engine (BBj trunk since r172084) plus the `bbjdap` module
+  in `<BBj home>/.lib/bbjdap`.
+- The debug server switched on in `<BBj home>/cfg/BBj.properties`:
+
+  ```properties
+  com.basis.debugServer.addr=127.0.0.1\:4711
+  ```
+
+  then restart BBjServices.
+- BBjServices running on this machine, as your user. At each start the debug server writes a new
+  secret to `<BBj home>/cfg/dap-server.secret`, readable only by that user, and starts programs only
+  for a debugger that sends it. Other users of the machine cannot start programs through it.
+- The `bbj.home` setting, as for Run As BBj Program.
+
+## Start debugging
+
+1. Open the `.bbj` file.
+2. Click in the margin left of a line number to set a breakpoint (a red dot).
+3. Right-click in the editor (or on the file in the Explorer) and choose **Debug As BBj Program**,
+   or press **F5**. The command is also in the editor title bar's run menu. It has no default key.
+
+F5 without a `launch.json` debugs the `.bbj` file open in the editor (not a `.bbjt` file). The
+program starts in a SysConsole window and stops at the breakpoint. The line is highlighted in the
+editor, and VS Code shows the call stack and the variables.
+
+### Moving through the program
+
+| Key | Action |
+|---|---|
+| F5 | Continue to the next breakpoint, or to the end |
+| F10 | Step over: run the line, stop at the next one |
+| F11 | Step into the `CALL`ed program or the function |
+| ⇧F11 | Step out: run to the line after the `CALL` |
+| F6 | Pause a running program |
+| ⇧F5 | Stop: end the program |
+
+Pause stops at the next statement. A program that waits in one statement (an `INPUT`, a long
+`CALL`) stops when that statement ends.
+
+## Looking at values
+
+- **Variables view.** The variables of the selected stack frame. Arrays open to show their elements.
+  An object of a BBj class (`class ... classend`) shows its class name and opens to show its fields,
+  private ones included. Java objects show their class and fields.
+- **Hover.** Rest the mouse on a variable name while the program is paused. Over `qty` in `qty[i]`
+  the hover shows the element `qty[i]`; over `total` in `order!.total` it shows `order!.total`.
+  Hover shows variables, fields and array elements only. It never calls a method or a function, so
+  hovering cannot change the program; for a call, use Watch or the Debug Console.
+- **Watch.** Add any BBj expression in the Watch view: `qty[i]*price[i]`, `len(name$)`,
+  `items!.size()`. It is evaluated again at every stop.
+- **Debug Console.** Type an expression and press Enter.
+
+Expressions are evaluated as `EVAL()` would evaluate them, in the program, while it is paused:
+
+- A watch or console expression can call methods and functions, and their effects are real:
+  `v!.add("x")` adds the element.
+- An error in the expression (`qty[9]` on a `DIM qty[3]`) is shown as the value.
+- Only expressions, not statements: `x+1` works, `x=1` and `print x` do not.
+- Only in the top stack frame (the line where the program stopped).
+
+## Where the output goes: `console`
+
+| `"console"` | Program runs in | `PRINT` output | `INPUT`, GUI |
+|---|---|---|---|
+| `"window"` (default) | a SysConsole window, as `bbj program.bbj` | the SysConsole window | work |
+| `"io"` | no window | the VS Code Debug Console | do not work |
+
+With `"io"` a GUI program fails with `ERROR=14` and an `INPUT` waits forever, because there is no
+window to read from.
+
+## launch.json
+
+Without a `launch.json`, F5 debugs the open file. To set arguments, a fixed program, a working
+directory or a config, add a configuration: Run and Debug view → "create a launch.json file", or in
+an open `launch.json` the **Add Configuration…** button, then pick one of the "BBj:" templates.
+
+```jsonc
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "bbj",
+      "request": "launch",
+      "name": "Debug orders.bbj",
+      "program": "${workspaceFolder}/orders.bbj",
+      "args": ["1001", "two words"],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `program` | The `.bbj` file. `${file}` is the file open in the editor. | required, except with `client` |
+| `args` | Arguments, read by the program as `ARGV(1)`, `ARGV(2)`, ... (`ARGV(0)` is the bbj executable). Strings only: `"3"`, not `3`. | none |
+| `cwd` | Working directory (`bbj -WD`), where relative names in `OPEN`, `CALL`, `RUN` are looked up. | as Run As BBj Program: the workspace folder of the program, else its directory |
+| `config` | `config.bbx` to run with (`bbj -c`). | as Run As BBj Program: `bbj.configPath`, else the one in `bbj.home` |
+| `stopOnEntry` | Stop at the first statement. | `false` |
+| `console` | `"window"` or `"io"`, see above. | `"window"` |
+| `client` | `"dwc"` or `"bui"`: debug a web app, see below. | none (a program on this machine) |
+| `url` | With `client`: the app's URL from Enterprise Manager. | none |
+| `bbjHome` | BBj installation of the BBjServices that runs the debug server. | the `bbj.home` setting |
+| `port` | Port of the debug server (127.0.0.1). Normally left out. | read from `com.basis.debugServer.addr` in `<bbjHome>/cfg/BBj.properties` |
+
+## DWC and BUI programs
+
+A DWC or BUI program is started by the browser, not by VS Code. The app must be registered in
+Enterprise Manager with DWC or BUI enabled (**Run As DWC Program** and **Run As BUI Program** do
+that). DWC runs GUI and character (CUI) programs; BUI runs GUI programs. Add a configuration
+("Add Configuration…" → "BBj: Debug a DWC app" or "BBj: Debug a BUI app"):
+
+```jsonc
+{
+  "type": "bbj",
+  "request": "launch",
+  "name": "Debug DWC app myapp",
+  "client": "dwc",                                  // or "bui"
+  "url": "http://localhost:8888/webapp/myapp",      // BUI: http://localhost:8888/apps/myapp
+  "program": "${workspaceFolder}/myapp.bbj"         // the app's program, so VS Code shows its source
+}
+```
+
+F5 opens the app in the browser with a one-time debug token (`?bbjdebug=…`). That one browser
+session runs with the debugger. Stop ends the program in the browser; closing the browser tab ends
+the program and the debug session. Opening the app again without the token runs it normally. A
+`url` on another host than this machine asks before the debug token is sent there.
+
+For a character program in DWC, `PRINT` and `INPUT` happen in the browser's terminal.
+
+## When the program ends
+
+- At `RELEASE` the session ends.
+- At `END` the debugger stops with "Program ended (back at the console)", so you can still look at
+  the variables. Continue or ⇧F5 ends the session.
+- An error the program does not trap stops on the failing line, with the BBj error text. Continue
+  ends the session.
+
+## Troubleshooting
+
+Before it connects, the debugger checks the settings and the debug server. Each failure is shown as
+a message, most of them starting with "BBj debugger:".
+
+| Message | What to do |
+|---|---|
+| `bbj.home settings cannot be found - you must add this to the configuration` | Set `bbj.home` ("Open Settings"), as for Run As BBj Program. |
+| `BBj home does not exist: …` | Fix `bbj.home`, or `bbjHome` in `launch.json`. |
+| `No config file could be resolved for this run. …` | Set `bbj.configPath`, or a `bbj.home` that has a config file. |
+| `BBjServices has no DAP server switched on. Set com.basis.debugServer.addr=127.0.0.1:4711 in … and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjdap).` | See [Requirements](#requirements). |
+| `com.basis.debugServer.addr is "…": …` | The value must be a loopback `host:port`, for example `127.0.0.1\:4711`. |
+| `The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?` | Start or restart BBjServices; check that the BBj has the `bbjdap` module. |
+| `…dap-server.secret does not exist. …` | BBjServices has not started its debug server, or `bbj.home` is not the BBj home of the running BBjServices. |
+| `Cannot read …dap-server.secret: BBjServices runs as another user. …` | Run BBjServices as your own user. |
+| `a "dwc" launch needs "url", …` | Add the app's URL from Enterprise Manager. |
+| `open the .bbj file you want to debug and press F5 again, or add a "BBj:" configuration to launch.json.` | F5 without `launch.json` needs an open `.bbj` file. |
+
+**F5 does nothing on a file you debugged before.** VS Code remembers, per workspace, the debugger
+picked for F5. If that was another BBj debugger extension (for example an earlier preview), uninstall
+that extension, then start with **Debug As BBj Program** or add a `launch.json` configuration of
+type `bbj`; both bypass the remembered choice.
+
+## Not yet supported
+
+- Classpath: Run As BBj Program passes the `bbj.classpath` setting; the debugger does not yet.
+  A program that needs a classpath gets it from BBjServices' default classpath only.
+- Values in the stack frames below the top one.
+- BBj API and GUI objects (`BBjAPI()`, windows, controls) show their class name but no fields.
+- Java collections show their Java internals, not their entries.
+- Conditional breakpoints, logpoints, changing a variable from the Variables view.
+- WebUI apps: debug the program as a plain GUI program instead.
