@@ -207,6 +207,12 @@
         "category": "BBj",
         "command": "bbj.composeCvs",
         "title": "Compose CVS() (visual)…"
+      },
+      {
+        "category": "BBj",
+        "command": "bbj.debugProgram",
+        "title": "Debug As BBj Program",
+        "icon": "$(debug-alt)"
       }
     ],
     "keybindings": [
@@ -236,6 +242,11 @@
         {
           "when": "(resourceLangId == bbj && resourceExtname != .bbjt) || resourceLangId == bbx",
           "command": "bbj.run",
+          "group": "BBj@1"
+        },
+        {
+          "when": "resourceLangId == bbj && resourceExtname != .bbjt",
+          "command": "bbj.debugProgram",
           "group": "BBj@1"
         },
         {
@@ -328,6 +339,11 @@
           "group": "BBj@1"
         },
         {
+          "when": "resourceLangId == bbj && resourceExtname != .bbjt",
+          "command": "bbj.debugProgram",
+          "group": "BBj@1"
+        },
+        {
           "when": "(resourceLangId == bbj && resourceExtname != .bbjt) || resourceLangId == bbx",
           "command": "bbj.runBUI",
           "group": "BBj@2"
@@ -356,6 +372,13 @@
           "when": "!explorerResourceIsFolder && resourceScheme == file && (resourceLangId == bbj || resourceExtname == .pub || resourceExtname == .src || resourceFilename =~ /^[^.]+$/)",
           "command": "bbj.decompileReadonly",
           "group": "BBj@7"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "when": "resourceLangId == bbj && resourceExtname != .bbjt",
+          "command": "bbj.debugProgram",
+          "group": "navigation@1"
         }
       ]
     },

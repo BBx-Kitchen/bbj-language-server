@@ -64,6 +64,13 @@ vi.mock('vscode', () => {
             createDiagnosticCollection: vi.fn(() => ({
                 set: vi.fn(), delete: vi.fn(), clear: vi.fn(), has: vi.fn(), dispose: vi.fn(),
             })),
+            registerEvaluatableExpressionProvider: vi.fn(() => disposable()),
+        },
+        // The BBj debugger registers here (src/debug/debug-registration.ts).
+        debug: {
+            registerDebugAdapterDescriptorFactory: vi.fn(() => disposable()),
+            registerDebugConfigurationProvider: vi.fn(() => disposable()),
+            registerDebugAdapterTrackerFactory: vi.fn(() => disposable()),
         },
         workspace: {
             createFileSystemWatcher: vi.fn(() => disposable()),

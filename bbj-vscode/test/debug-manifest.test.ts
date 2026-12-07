@@ -72,4 +72,15 @@ describe('debug manifest', () => {
         expect(JSON.stringify(bbj)).not.toMatch(/prototype/i);
         expect(JSON.stringify(bbj)).not.toContain('~/bbx');
     });
+
+    test('Debug As BBj Program: contributed, in the menus next to Run, no keybinding', () => {
+        expect(contributes.commands.find(c => c.command === 'bbj.debugProgram')?.title).toBe('Debug As BBj Program');
+        expect(contributes.keybindings.filter(k => k.command === 'bbj.debugProgram')).toEqual([]);
+        for (const menu of ['editor/context', 'explorer/context']) {
+            const entry = contributes.menus[menu].find(e => e.command === 'bbj.debugProgram');
+            expect(entry?.group, menu).toBe(contributes.menus[menu].find(e => e.command === 'bbj.run')?.group);
+            expect(entry?.when, menu).toBe('resourceLangId == bbj && resourceExtname != .bbjt');
+        }
+        expect(contributes.menus['editor/title/run'].map(e => e.command)).toEqual(['bbj.debugProgram']);
+    });
 });
