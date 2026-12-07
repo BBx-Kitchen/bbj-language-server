@@ -32,6 +32,18 @@ class BbjDebugLaunchTest {
     }
 
     @Test
+    void classpathAsRunPassesItAndNoneForBlankOrTheEmSentinelOrWeb() {
+        assertEquals("addon", new BbjDebugLaunch("/p/a.bbj", List.of(), null, null, "addon",
+            false, Console.WINDOW, Client.BBJ).toDapParameters("s").get("classpath"));
+        for (String none : new String[] {null, "", "  ", "--"}) {
+            assertFalse(new BbjDebugLaunch("/p/a.bbj", List.of(), null, null, none,
+                false, Console.WINDOW, Client.BBJ).toDapParameters("s").containsKey("classpath"), String.valueOf(none));
+        }
+        assertFalse(new BbjDebugLaunch("/p/a.bbj", List.of(), null, null, "addon",
+            false, Console.WINDOW, Client.DWC).toDapParameters("s").containsKey("classpath"));
+    }
+
+    @Test
     void emptyFieldsAreLeftOutSoTheServerDefaultsApply() {
         Map<String, Object> p = new BbjDebugLaunch("/p/orders.bbj", List.of(), " ", null,
             false, Console.WINDOW, Client.BBJ).toDapParameters("s");

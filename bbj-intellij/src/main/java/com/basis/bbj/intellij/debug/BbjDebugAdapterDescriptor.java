@@ -345,8 +345,10 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
             config = !active.isEmpty() && Files.isRegularFile(toPath(active, "The config path in the BBj settings"))
                 ? active : null;
         }
+        // As Run As BBj Program (BbjRunActionBase.getClasspathArg): the classpath from the BBj settings.
+        String classpath = com.basis.bbj.intellij.BbjSettings.getInstance().getState().classpathEntry;
         return new BbjDebugLaunch(program, ParametersListUtil.parse(o.getProgramArgs()), cwd, config,
-            o.isStopOnEntry(), o.getConsole(), o.getClient());
+            classpath, o.isStopOnEntry(), o.getConsole(), o.getClient());
     }
 
     /** {@link Path#of} on text the user typed; a malformed path fails the launch naming the field. */

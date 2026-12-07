@@ -61,6 +61,7 @@ public final class BbjDebugLaunch {
     private final List<String> m_args;
     private final String m_cwd;
     private final String m_config;
+    private final String m_classpath;
     private final boolean m_stopOnEntry;
     private final Console m_console;
     private final Client m_client;
@@ -76,10 +77,21 @@ public final class BbjDebugLaunch {
     public BbjDebugLaunch(@NotNull String program, @NotNull List<String> args, @Nullable String cwd,
                           @Nullable String config, boolean stopOnEntry, @NotNull Console console,
                           @NotNull Client client) {
+        this(program, args, cwd, config, null, stopOnEntry, console, client);
+    }
+
+    /**
+     * @param classpath a classpath name from Enterprise Manager (bbj -CP), as Run As BBj Program
+     *                  passes it; null, blank or EM Config's "--" for none
+     */
+    public BbjDebugLaunch(@NotNull String program, @NotNull List<String> args, @Nullable String cwd,
+                          @Nullable String config, @Nullable String classpath, boolean stopOnEntry,
+                          @NotNull Console console, @NotNull Client client) {
         m_program = program;
         m_args = List.copyOf(args);
         m_cwd = blankToNull(cwd);
         m_config = blankToNull(config);
+        m_classpath = "--".equals(blankToNull(classpath)) ? null : blankToNull(classpath);
         m_stopOnEntry = stopOnEntry;
         m_console = console;
         m_client = client;
@@ -118,6 +130,9 @@ public final class BbjDebugLaunch {
             }
             if (m_config != null) {
                 p.put("config", m_config);
+            }
+            if (m_classpath != null) {
+                p.put("classpath", m_classpath);
             }
             p.put("console", m_console.m_dap);
         }
