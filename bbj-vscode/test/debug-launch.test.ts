@@ -180,6 +180,16 @@ describe('prepareLaunch', () => {
         expect(c?.cwd).toBe('/other');
     });
 
+    test('classpath: Run\'s bbj.classpath setting; launch.json wins; "--" and blank are none; not for DWC/BUI', async () => {
+        expect((await prepareLaunch({ program: '/ws/x.bbj' }, deps({ classpathSetting: 'addon' })))?.classpath).toBe('addon');
+        expect((await prepareLaunch({ program: '/ws/x.bbj', classpath: 'mine' }, deps({ classpathSetting: 'addon' })))?.classpath).toBe('mine');
+        expect((await prepareLaunch({ program: '/ws/x.bbj', classpath: '' }, deps({ classpathSetting: 'addon' })))?.classpath).toBe('');
+        for (const none of [undefined, '', '  ', '--']) {
+            expect((await prepareLaunch({ program: '/ws/x.bbj' }, deps({ classpathSetting: none })))?.classpath).toBeUndefined();
+        }
+        expect((await prepareLaunch({ client: 'dwc', url: 'http://localhost:8888/webapp/a' }, deps({ classpathSetting: 'addon' })))?.classpath).toBeUndefined();
+    });
+
     test('launch.json cwd, config and port win', async () => {
         const c = await prepareLaunch({ program: '/ws/x.bbj', cwd: '/c', config: '/c/config.bbx', port: 5000 }, deps());
         expect(c).toMatchObject({ cwd: '/c', config: '/c/config.bbx', port: 5000 });

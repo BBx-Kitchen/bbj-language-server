@@ -227,6 +227,7 @@ export interface BbjLaunchConfig {
     program?: unknown;
     cwd?: unknown;
     config?: unknown;
+    classpath?: unknown;
     bbjHome?: unknown;
     port?: unknown;
     client?: unknown;
@@ -247,6 +248,8 @@ export interface PrepareLaunchDeps {
     homeSetting: string | undefined;
     /** Run's config path: `getActiveConfigPath()` (`config-path-cache.ts`). */
     activeConfigPath: () => string | undefined;
+    /** The `bbj.classpath` setting, which Run As BBj Program passes as `bbj -CP<name>`. */
+    classpathSetting?: string;
     /** Run's working directory for the program (`runWorkingDir`). */
     workingDir: (program: string) => string;
     /** Asks before the debug token goes to a host that is not this machine; true to go on. */
@@ -288,6 +291,14 @@ export async function prepareLaunch(config: BbjLaunchConfig, deps: PrepareLaunch
         }
         if (!config.config) {
             config.config = defaultConfig(deps.activeConfigPath());
+        }
+        // As Run: the bbj.classpath setting, unless launch.json names one ("" for none).
+        // "--" is EM Config's "not configured", as in Run's stripSentinel.
+        if (config.classpath === undefined) {
+            const cp = deps.classpathSetting?.trim();
+            if (cp && cp !== '--') {
+                config.classpath = cp;
+            }
         }
     }
     if (web) {

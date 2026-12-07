@@ -101,6 +101,7 @@ export async function resolveWithSubstitutedVariables(
     try {
         const prepared = await prepareLaunch(config, {
             homeSetting: vscode.workspace.getConfiguration('bbj').get<string>('home'),
+            classpathSetting: vscode.workspace.getConfiguration('bbj').get<string>('classpath'),
             activeConfigPath: getActiveConfigPath,
             workingDir: program => runWorkingDir(program, vscode.workspace.getWorkspaceFolder(vscode.Uri.file(program))?.uri.fsPath),
             confirmRemote: async (host, url) => {

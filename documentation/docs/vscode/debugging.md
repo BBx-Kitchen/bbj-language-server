@@ -117,6 +117,7 @@ an open `launch.json` the **Add Configuration…** button, then pick one of the 
 | `args` | Arguments, read by the program as `ARGV(1)`, `ARGV(2)`, ... (`ARGV(0)` is the bbj executable). Strings only: `"3"`, not `3`. | none |
 | `cwd` | Working directory (`bbj -WD`), where relative names in `OPEN`, `CALL`, `RUN` are looked up. | as Run As BBj Program: the workspace folder of the program, else its directory |
 | `config` | `config.bbx` to run with (`bbj -c`). | as Run As BBj Program: `bbj.configPath`, else the one in `bbj.home` |
+| `classpath` | Name of a classpath defined in Enterprise Manager (`bbj -CP`). `""` runs without one. | as Run As BBj Program: the `bbj.classpath` setting |
 | `stopOnEntry` | Stop at the first statement. | `false` |
 | `console` | `"window"` or `"io"`, see above. | `"window"` |
 | `client` | `"dwc"` or `"bui"`: debug a web app, see below. | none (a program on this machine) |
@@ -182,8 +183,6 @@ type `bbj`; both bypass the remembered choice.
 
 ## Not yet supported
 
-- Classpath: Run As BBj Program passes the `bbj.classpath` setting; the debugger does not yet.
-  A program that needs a classpath gets it from BBjServices' default classpath only.
 - Values in the stack frames below the top one.
 - BBj API and GUI objects (`BBjAPI()`, windows, controls) show their class name but no fields.
 - Java collections show their Java internals, not their entries.

@@ -888,6 +888,11 @@
                 "description": "config.bbx to run with (bbj -c). Default: as Run As BBj Program, the config file the BBj extension resolved (bbj.configPath, else the one in bbj.home).",
                 "markdownDescription": "The `config.bbx` to run with (`bbj -c`): prefixes, aliases, terminals. Default: the same as **Run As BBj Program**: the config file the BBj extension resolved (the `bbj.configPath` setting, else the one in `bbj.home`). Without one, the launch stops with Run's message."
               },
+              "classpath": {
+                "type": "string",
+                "description": "Classpath name from Enterprise Manager to run with (bbj -CP). Default: as Run As BBj Program, the bbj.classpath setting. \"\" runs without one.",
+                "markdownDescription": "Name of a classpath defined in Enterprise Manager to run with (`bbj -CP<name>`). Default: the same as **Run As BBj Program**: the `bbj.classpath` setting. Set it to `\"\"` to run without one."
+              },
               "bbjHome": {
                 "type": "string",
                 "description": "BBj installation directory of the BBjServices that runs the DAP server. Default: the bbj.home setting of the BBj extension.",
