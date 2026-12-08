@@ -174,6 +174,10 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
                 + " and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjdap).");
         }
         if (!m_endpoint.isReachable(CONNECT_CHECK_MILLIS)) {
+            String notInstalled = BbjDapEndpoint.notInstalledMessage(home);
+            if (notInstalled != null) {
+                throw new ExecutionException(notInstalled);
+            }
             throw new ExecutionException("The BBj DAP server is not reachable at " + m_endpoint
                 + ". Is BBjServices running (with " + BbjDapEndpoint.ADDRESS_PROPERTY + " set)?");
         }

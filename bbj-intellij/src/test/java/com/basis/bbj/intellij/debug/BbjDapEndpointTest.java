@@ -107,6 +107,15 @@ class BbjDapEndpointTest {
     }
 
     @Test
+    void aMissingBbjdapFolderSaysTheServerIsNotInstalled() throws IOException {
+        String message = BbjDapEndpoint.notInstalledMessage(home);
+        assertEquals("The BBj DAP server is not installed: " + home.resolve(".lib").resolve("bbjdap")
+            + " is missing. Copy the folder bbjdap from the debugger kit there and restart BBjServices.", message);
+        Files.createDirectories(home.resolve(".lib").resolve("bbjdap"));
+        assertNull(BbjDapEndpoint.notInstalledMessage(home));
+    }
+
+    @Test
     void reachableOnlyWhileSomethingListens() throws IOException {
         int port;
         try (ServerSocket server = new ServerSocket(0)) {
