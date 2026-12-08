@@ -1,9 +1,10 @@
 # .github/workflows/preview.yml
 name: Publish Preview Extension
 
-# Previews are published only when started by hand (Actions > Preview > Run workflow):
-# a push to main publishes nothing (decided 2026-12-08: no marketplace publishing for now).
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 # The version bump is computed early in `verify` but now commits only after
