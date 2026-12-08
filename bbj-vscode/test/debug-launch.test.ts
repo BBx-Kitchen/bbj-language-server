@@ -205,8 +205,14 @@ describe('prepareLaunch', () => {
     });
 
     test('server not reachable', async () => {
+        fs.mkdirSync(path.join(home, '.lib', 'bbjdap'), { recursive: true });
         await expect(prepareLaunch({ program: '/ws/x.bbj' }, deps({ isReachable: async () => false })))
             .rejects.toThrow('The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?');
+    });
+
+    test('server not reachable and bbjdap missing: not installed', async () => {
+        await expect(prepareLaunch({ program: '/ws/x.bbj' }, deps({ isReachable: async () => false })))
+            .rejects.toThrow(/^The BBj DAP server is not installed: .*bbjdap is missing\./);
     });
 
     test('DWC: needs a url; gets a token; no cwd or config', async () => {

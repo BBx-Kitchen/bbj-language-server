@@ -170,7 +170,8 @@ a message, most of them starting with "BBj debugger:".
 | `No config file could be resolved for this run. …` | Set `bbj.configPath`, or a `bbj.home` that has a config file. |
 | `BBjServices has no DAP server switched on. Set com.basis.debugServer.addr=127.0.0.1:4711 in … and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjdap).` | See [Requirements](#requirements). |
 | `com.basis.debugServer.addr is "…": …` | The value must be a loopback `host:port`, for example `127.0.0.1\:4711`. |
-| `The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?` | Start or restart BBjServices; check that the BBj has the `bbjdap` module. |
+| `The BBj DAP server is not installed: <BBj home>/.lib/bbjdap is missing. …` | Copy the folder `bbjdap` from the debugger kit into `<BBj home>/.lib` and restart BBjServices. `deployJars` deletes that folder. |
+| `The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?` | Start or restart BBjServices; look for errors in `<BBj home>/log/dap-server.log`. |
 | `…dap-server.secret does not exist. …` | BBjServices has not started its debug server, or `bbj.home` is not the BBj home of the running BBjServices. |
 | `Cannot read …dap-server.secret: BBjServices runs as another user. …` | Run BBjServices as your own user. |
 | `a "dwc" launch needs "url", …` | Add the app's URL from Enterprise Manager. |

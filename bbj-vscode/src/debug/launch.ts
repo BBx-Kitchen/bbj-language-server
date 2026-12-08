@@ -127,6 +127,19 @@ export function dapPort(bbjHome: string): number {
 }
 
 /**
+ * Without `<BBj home>/.lib/bbjdap` BBjServices starts no DAP server (BBjDapWrapper.start logs
+ * "BBj DAP server not installed"); `deployJars` deletes that folder. Checked only when the
+ * server is not reachable, so a working setup is never second-guessed. Same text as IntelliJ.
+ */
+export function requireDapServerInstalled(bbjHome: string): void {
+    const dir = path.join(bbjHome, '.lib', 'bbjdap');
+    if (!fs.existsSync(dir)) {
+        throw new LaunchError('The BBj DAP server is not installed: ' + dir + ' is missing.'
+            + ' Copy the folder bbjdap from the debugger kit there and restart BBjServices.');
+    }
+}
+
+/**
  * The launch secret BBjServices writes at each start. Read only here (a later EM token
  * changes only this function); never logged or shown.
  */
@@ -280,6 +293,7 @@ export async function prepareLaunch(config: BbjLaunchConfig, deps: PrepareLaunch
     // "port" in launch.json overrides; otherwise the address BBjServices uses.
     const port = config.port !== undefined ? Number(config.port) : dapPort(home);
     if (!(await (deps.isReachable ?? isReachable)(port))) {
+        requireDapServerInstalled(home);
         throw new LaunchError('The BBj DAP server is not reachable at 127.0.0.1:' + port + '. Is BBjServices running (with ' + ADDRESS_PROPERTY + ' set)?');
     }
     config.port = port;

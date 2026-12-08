@@ -89,7 +89,15 @@ describe('launch error cases (real files and sockets)', () => {
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(/10\.1\.2\.3/);
     });
 
+    test('bbjdap not installed and nothing listens: says what is missing', async () => {
+        const port = await closedPort();
+        writeProps(`com.basis.debugServer.addr=127.0.0.1\\:${port}\n`);
+        await expect(prepareLaunch(program(), deps())).rejects.toThrow(
+            `The BBj DAP server is not installed: ${path.join(home, '.lib', 'bbjdap')} is missing. Copy the folder bbjdap from the debugger kit there and restart BBjServices.`);
+    });
+
     test('BBjServices stopped (nothing listens): not reachable', async () => {
+        fs.mkdirSync(path.join(home, '.lib', 'bbjdap'), { recursive: true });
         const port = await closedPort();
         writeProps(`com.basis.debugServer.addr=127.0.0.1\\:${port}\n`);
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(
