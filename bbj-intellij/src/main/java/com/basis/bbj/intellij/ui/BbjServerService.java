@@ -92,6 +92,13 @@ public final class BbjServerService implements Disposable {
      */
     private volatile String pendingRestartReason;
 
+    /**
+     * Whether the language server was started in this project at least once (status starting or
+     * started). Read by {@code BbjRestartServerAction.update} on a background thread, hence
+     * volatile; it never goes back to false, so a crashed server can still be restarted.
+     */
+    private volatile boolean serverEverStarted = false;
+
     public BbjServerService(@NotNull Project project) {
         this.project = project;
         this.restartScheduler = new AlarmScheduler(this);
@@ -104,6 +111,11 @@ public final class BbjServerService implements Disposable {
 
     public static BbjServerService getInstance(@NotNull Project project) {
         return project.getService(BbjServerService.class);
+    }
+
+    /** See {@link #serverEverStarted}. */
+    public boolean wasServerEverStarted() {
+        return serverEverStarted;
     }
 
     /**
@@ -193,6 +205,10 @@ public final class BbjServerService implements Disposable {
         }
 
         LOG.info("BBj language server status: " + currentStatus + " -> " + status);
+
+        if (status == ServerStatus.starting || status == ServerStatus.started) {
+            serverEverStarted = true;
+        }
 
         // A successful start clears the crashed/give-up flags, but never the crash counter --
         // two crashes within the window still give up even if a restart reached `started` in

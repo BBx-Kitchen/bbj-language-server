@@ -44,7 +44,7 @@ IntelliJ plugin (from `bbj-intellij/`):
 ```bash
 ./gradlew build
 ```
-Build `bbj-vscode` first — `./gradlew build` (or `buildPlugin`) fails fast if `bbj-vscode/out/language/main.cjs` is missing; any host JDK works, since JDK 17 is provisioned automatically.
+Build `bbj-vscode` first — `./gradlew build` (or `buildPlugin`) fails fast if `bbj-vscode/out/language/main.cjs` is missing; any host JDK works, since the toolchain JDK (21 for bbj-intellij) is provisioned automatically.
 
 ### CI gates
 

@@ -6,8 +6,8 @@
   "image": "mcr.microsoft.com/devcontainers/typescript-node:20",
 
   "features": {
-    // JDK 17 for java-interop (JavaLanguageVersion 17) and the IntelliJ plugin
-    // (sourceCompatibility VERSION_17). Gradle itself comes from each module's
+    // JDK 17 for java-interop (JavaLanguageVersion 17); the IntelliJ plugin builds with
+    // Java 21, which its Gradle toolchain (foojay) provisions itself. Gradle itself comes from each module's
     // ./gradlew wrapper (8.13), so we don't install a system Gradle.
     "ghcr.io/devcontainers/features/java:1": {
       "version": "17",

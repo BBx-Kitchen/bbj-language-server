@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 
 plugins {
@@ -9,12 +10,18 @@ group = "com.basis.bbj"
 version = providers.gradleProperty("version").getOrElse("0.1.0")
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+    // Java 21: the IntelliJ 2025.3 platform classes are Java 21 class files, and every
+    // supported IntelliJ runs on Java 21. The foojay resolver provisions it.
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
     toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+        languageVersion = JavaLanguageVersion.of(21)
     }
 }
+
+// The LSP4IJ the plugin compiles, tests and runs against (dependency and runIdeLocal below). The
+// debugger refuses an older one at run time: BbjDebugAdapterDescriptor.MIN_LSP4IJ_VERSION.
+val lsp4ijVersion = "0.30.1"
 
 repositories {
     mavenCentral()
@@ -25,13 +32,20 @@ repositories {
 
 dependencies {
     intellijPlatform {
-        intellijIdeaCommunity("2024.2")
+        // 2025.3 = the sinceBuild below: compile and runIde on the oldest supported release.
+        // intellijIdea = the unified IntelliJ IDEA (Community is no longer published for plugin
+        // builds: idea:ideaIC:2025.3 does not resolve).
+        // The newest 2025.3 patch: users run the patched release. 2025.3.0 logged errors from
+        // its bundled Kubernetes plugin at project open; 2025.3.6.3 did not (2026-11-27).
+        intellijIdea("2025.3.6.3")
         bundledPlugin("org.jetbrains.plugins.textmate")
+        // The spellchecker (BbjSpellcheckingStrategy) is an IDE module since 2025.x, not core.
+        bundledModule("intellij.spellchecker")
         // The plugin descriptor cannot constrain the version of a dependency plugin the IDE
         // resolves at run time (no version attribute exists on <depends>), so this pin decides
         // only what the code compiles and tests against. Tracking the Marketplace's current
         // release keeps that classpath aligned with what users actually run (#571).
-        plugin("com.redhat.devtools.lsp4ij:0.21.0")
+        plugin("com.redhat.devtools.lsp4ij:$lsp4ijVersion")
         pluginVerifier()
         zipSigner()
     }
@@ -39,6 +53,9 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // IntelliJ 2024.3 and later start the test JVM with classes that reference JUnit 4
+    // (org.junit.runners.model.Statement); without it no test starts. Runtime only.
+    testRuntimeOnly("junit:junit:4.13.2")
 }
 
 tasks.withType<Test>().configureEach {
@@ -63,6 +80,14 @@ intellijPlatform {
         description = file("src/main/resources/META-INF/description.html").readText()
 
         changeNotes = """
+            <h3>Debugger for BBj programs (prototype)</h3>
+            <ul>
+              <li>Debug As BBj Program in the editor menu and the Project view's BBj Run submenu, and a BBj Debug run configuration</li>
+              <li>Breakpoints, stepping, frames and variables (arrays, templates, objects), watches and expressions, program output</li>
+              <li>DWC and BUI apps: the browser opens with a debug token once the breakpoints are set</li>
+              <li>Needs a BBjServices with its debug server switched on (com.basis.debugServer.addr in BBj.properties); not yet in a released BBj</li>
+              <li>Requires IntelliJ IDEA 2025.3 or later and LSP4IJ $lsp4ijVersion or later</li>
+            </ul>
             <h3>Formatting and Denumber for BBj files</h3>
             <ul>
               <li>Reformat Code formats BBj files: the whole file, a selection, and on save through the Actions on Save settings</li>
@@ -74,14 +99,24 @@ intellijPlatform {
         """.trimIndent()
 
         ideaVersion {
-            sinceBuild = "242"
+            // 253 = IntelliJ 2025.3: about the last year of releases (2025.3, 2026.1, 2026.2,
+            // 2026.3 in November 2026). Kevin, 2026-11-27. The former minimum, 2024.2, also
+            // admitted releases that show "IDE error occurred" at every start (2024.2 to 2024.2.5,
+            // 2024.3 to 2024.3.1.1: JavaVersion.parse rejects Java 25+, which the Gradle/Java table
+            // IntelliJ downloads from JetBrains now lists; fixed by JetBrains in IDEA-364446).
+            sinceBuild = "253"
             untilBuild = provider { null }
         }
     }
 
     pluginVerification {
         ides {
+            // recommended() takes the newest release of each major version from sinceBuild on,
+            // so for 2025.3 that is the newest patch, not the first release that sinceBuild = 253
+            // admits. 2025.3 = build 253.28294.334, the first 2025.3 release (JetBrains product
+            // releases list, 2026-11-30).
             recommended()
+            create(IntelliJPlatformType.IntellijIdea, "2025.3")
         }
     }
 
@@ -137,6 +172,9 @@ val verifyLanguageServerBundle by tasks.registering {
         val packagingRequested = gradle.taskGraph.hasTask(":buildPlugin") ||
             gradle.taskGraph.hasTask(":prepareSandbox") ||
             gradle.taskGraph.hasTask(":runIde") ||
+            // runIdeLocal (registered below only with -PrunIdeLocalPath) and its own sandbox.
+            gradle.taskGraph.hasTask(":runIdeLocal") ||
+            gradle.taskGraph.hasTask(":prepareSandbox_runIdeLocal") ||
             gradle.taskGraph.hasTask(":assemble") ||
             gradle.taskGraph.hasTask(":build")
         if (packagingRequested && (!bundleFile.exists() || bundleFile.length() == 0L)) {
@@ -199,7 +237,9 @@ tasks.named<Jar>("jar") {
     }
 }
 
-tasks.named<PrepareSandboxTask>("prepareSandbox") {
+// prepareSandbox, and prepareSandbox_runIdeLocal of the runIdeLocal task below: the same
+// language server, TextMate grammars and tools in every sandbox an IDE is started from.
+tasks.withType<PrepareSandboxTask>().matching { it.name == "prepareSandbox" || it.name.startsWith("prepareSandbox_") }.configureEach {
     dependsOn(verifyLanguageServerBundle)
     from("${projectDir}/../bbj-vscode/out/language/") {
         include("main.cjs")
@@ -219,5 +259,19 @@ tasks.named<PrepareSandboxTask>("prepareSandbox") {
 tasks {
     runIde {
         args = listOf(System.getProperty("user.home") + "/tinybbj")
+    }
+}
+
+// runIdeLocal: the plugin in an IntelliJ already installed on this machine, for checking it in
+// the versions users run (runIde starts the oldest supported one, the compile target).
+// Nothing is downloaded for the IDE; the sandbox (config, system, plugins) is separate from that
+// installation's own settings.
+//   ./gradlew runIdeLocal -PrunIdeLocalPath="/Applications/IntelliJ IDEA.app" --args=<project dir>
+providers.gradleProperty("runIdeLocalPath").orNull?.let { localIde ->
+    intellijPlatformTesting.runIde.register("runIdeLocal") {
+        localPath = file(localIde)
+        plugins {
+            plugin("com.redhat.devtools.lsp4ij", lsp4ijVersion)
+        }
     }
 }

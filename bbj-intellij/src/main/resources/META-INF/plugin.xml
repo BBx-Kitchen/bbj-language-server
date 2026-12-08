@@ -132,6 +132,22 @@
             <add-to-group group-id="ToolsMenu" anchor="after" relative-to-action="bbj.compile"/>
         </action>
 
+        <!-- BBj debugger: debug the current file through the DAP server in BBjServices.
+             Defined after Compile and Denumber so that it lands directly after Run As DWC
+             (Compile is also anchored after runDwc).
+             Deliberately no default shortcut (Kevin, 2026-11-30); users assign one in
+             Settings > Keymap. The candidate ctrl alt G collides in IntelliJ IDEA 2025.3.6.3:
+             in $default with Database Tools' DatabaseView.SqlGenerator (bundled, on by default);
+             on macOS the keymaps map it to Option+Cmd+G, which collides there too; and the Emacs
+             keymap binds control alt G to GotoDeclaration. -->
+        <action id="bbj.debug"
+                class="com.basis.bbj.intellij.debug.BbjDebugAction"
+                text="Debug As BBj Program"
+                description="Debug current BBj file as a SysConsole/GUI program through BBjServices"
+                icon="AllIcons.Actions.StartDebugger">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="bbj.runDwc"/>
+        </action>
+
         <!-- BBj Run submenu for Project View context menu -->
         <group id="bbj.runGroup"
                text="BBj Run"
@@ -141,6 +157,7 @@
             <reference ref="bbj.runGui"/>
             <reference ref="bbj.runBui"/>
             <reference ref="bbj.runDwc"/>
+            <reference ref="bbj.debug"/>
             <add-to-group group-id="ProjectViewPopupMenu" anchor="before" relative-to-action="$Cut"/>
         </group>
     </actions>
@@ -314,6 +331,11 @@
         <!-- BBj keyword dictionary so spell checker doesn't flag them as typos -->
         <spellchecker.bundledDictionaryProvider
             implementation="com.basis.bbj.intellij.BbjSpellcheckingStrategy"/>
+
+        <!-- BBj debugger: a "BBj Debug" run configuration, debugged through the DAP server in
+             BBjServices (debugAdapterServer "bbj" below). -->
+        <configurationType implementation="com.basis.bbj.intellij.debug.BbjDebugConfigurationType"/>
+        <runConfigurationProducer implementation="com.basis.bbj.intellij.debug.BbjDebugRunConfigurationProducer"/>
     </extensions>
 
     <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
@@ -334,5 +356,14 @@
         <languageMapping language="BBx Config"
                          serverId="bbjLanguageServer"
                          languageId="bbx-config"/>
+
+        <debugAdapterServer id="bbj"
+                            name="BBj (BBjServices)"
+                            factoryClass="com.basis.bbj.intellij.debug.BbjDebugAdapterDescriptorFactory">
+            <description><![CDATA[
+                The BBj DAP server inside BBjServices (switched on by
+                com.basis.debugServer.addr in BBj.properties).
+            ]]></description>
+        </debugAdapterServer>
     </extensions>
 </idea-plugin>

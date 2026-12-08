@@ -175,7 +175,7 @@ Restarts the language server process.
 
 **Access:** `Tools > Restart BBj Language Server`
 
-**Available when:** A BBj file is open in the editor.
+**Available when:** A project is open, whatever has the focus and whatever state the language server is in.
 
 **Use when:**
 - Language server becomes unresponsive

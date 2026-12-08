@@ -122,4 +122,163 @@ final class Lsp4ijClassFileMarkers {
     static boolean referencesAnnotation(Class<?> type, String descriptor) {
         return constantPoolStrings(classBytes(type)).contains(descriptor);
     }
+
+    /**
+     * The finer answer {@link #referencesAnnotation} cannot give: which declarations of {@code
+     * type}'s own class file carry {@code annotationDescriptor}, in either {@code
+     * RuntimeVisibleAnnotations} or {@code RuntimeInvisibleAnnotations}. Each entry is {@code
+     * "<class>"} for the class itself, {@code "field:<name>"} for a field, or {@code
+     * "<name><method descriptor>"} for a method, e.g. {@code
+     * "createLanguageClient(Lcom/intellij/openapi/project/Project;)L...;"}.
+     */
+    static Set<String> declarationsAnnotatedWith(Class<?> type, String annotationDescriptor) {
+        byte[] data = classBytes(type);
+        String[] pool = utf8ByIndex(data);
+        Set<String> marked = new HashSet<>();
+        int[] cursor = {constantPoolEnd(data)};
+        cursor[0] += 6; // access_flags, this_class, super_class
+        int interfaces = readUnsignedShort(data, cursor[0]);
+        cursor[0] += 2 + 2 * interfaces;
+        int fields = readUnsignedShort(data, cursor[0]);
+        cursor[0] += 2;
+        for (int i = 0; i < fields; i++) {
+            String name = pool[readUnsignedShort(data, cursor[0] + 2)];
+            cursor[0] += 6;
+            if (attributesCarry(data, pool, cursor, annotationDescriptor)) {
+                marked.add("field:" + name);
+            }
+        }
+        int methods = readUnsignedShort(data, cursor[0]);
+        cursor[0] += 2;
+        for (int i = 0; i < methods; i++) {
+            String name = pool[readUnsignedShort(data, cursor[0] + 2)];
+            String descriptor = pool[readUnsignedShort(data, cursor[0] + 4)];
+            cursor[0] += 6;
+            if (attributesCarry(data, pool, cursor, annotationDescriptor)) {
+                marked.add(name + descriptor);
+            }
+        }
+        if (attributesCarry(data, pool, cursor, annotationDescriptor)) {
+            marked.add("<class>");
+        }
+        return marked;
+    }
+
+    /** The {@code CONSTANT_Utf8} text at each constant-pool index; other indexes stay null. */
+    private static String[] utf8ByIndex(byte[] data) {
+        int count = readUnsignedShort(data, 8);
+        String[] pool = new String[count];
+        int offset = 10;
+        for (int index = 1; index < count; index++) {
+            int tag = data[offset] & 0xFF;
+            if (tag == 1) {
+                int length = readUnsignedShort(data, offset + 1);
+                pool[index] = new String(data, offset + 3, length, StandardCharsets.UTF_8);
+            }
+            int size = constantSize(data, offset, index);
+            if (tag == 5 || tag == 6) {
+                index++;
+            }
+            offset += size;
+        }
+        return pool;
+    }
+
+    /** Offset of the first byte after the constant pool (the class's access_flags). */
+    private static int constantPoolEnd(byte[] data) {
+        int count = readUnsignedShort(data, 8);
+        int offset = 10;
+        for (int index = 1; index < count; index++) {
+            int tag = data[offset] & 0xFF;
+            offset += constantSize(data, offset, index);
+            if (tag == 5 || tag == 6) {
+                index++;
+            }
+        }
+        return offset;
+    }
+
+    /** Size in bytes, tag included, of the constant-pool entry at {@code offset}. */
+    private static int constantSize(byte[] data, int offset, int index) {
+        int tag = data[offset] & 0xFF;
+        switch (tag) {
+            case 1: return 3 + readUnsignedShort(data, offset + 1);
+            case 3: case 4: return 5;
+            case 5: case 6: return 9;
+            case 7: case 8: case 16: case 19: case 20: return 3;
+            case 9: case 10: case 11: case 12: case 17: case 18: return 5;
+            case 15: return 4;
+            default:
+                fail("Unknown constant-pool tag " + tag + " at entry index " + index
+                    + " -- the constant-pool walk cannot continue safely from here");
+                return 0;
+        }
+    }
+
+    /**
+     * Reads one attributes table at {@code cursor[0]} (advancing past it) and answers whether an
+     * annotations attribute in it names {@code annotationDescriptor}.
+     */
+    private static boolean attributesCarry(byte[] data, String[] pool, int[] cursor,
+                                           String annotationDescriptor) {
+        boolean found = false;
+        int count = readUnsignedShort(data, cursor[0]);
+        cursor[0] += 2;
+        for (int i = 0; i < count; i++) {
+            String name = pool[readUnsignedShort(data, cursor[0])];
+            int length = ((data[cursor[0] + 2] & 0xFF) << 24) | ((data[cursor[0] + 3] & 0xFF) << 16)
+                | ((data[cursor[0] + 4] & 0xFF) << 8) | (data[cursor[0] + 5] & 0xFF);
+            int body = cursor[0] + 6;
+            if ("RuntimeInvisibleAnnotations".equals(name) || "RuntimeVisibleAnnotations".equals(name)) {
+                int[] at = {body + 2};
+                int annotations = readUnsignedShort(data, body);
+                for (int a = 0; a < annotations; a++) {
+                    if (annotationDescriptor.equals(pool[readUnsignedShort(data, at[0])])) {
+                        found = true;
+                    }
+                    skipAnnotation(data, at);
+                }
+            }
+            cursor[0] = body + length;
+        }
+        return found;
+    }
+
+    /** Advances {@code at[0]} past one {@code annotation} structure (JVMS 4.7.16). */
+    private static void skipAnnotation(byte[] data, int[] at) {
+        int pairs = readUnsignedShort(data, at[0] + 2);
+        at[0] += 4;
+        for (int p = 0; p < pairs; p++) {
+            at[0] += 2; // element_name_index
+            skipElementValue(data, at);
+        }
+    }
+
+    /** Advances {@code at[0]} past one {@code element_value} structure (JVMS 4.7.16.1). */
+    private static void skipElementValue(byte[] data, int[] at) {
+        char tag = (char) (data[at[0]] & 0xFF);
+        at[0] += 1;
+        switch (tag) {
+            case 'B': case 'C': case 'D': case 'F': case 'I': case 'J': case 'S': case 'Z':
+            case 's': case 'c':
+                at[0] += 2;
+                break;
+            case 'e':
+                at[0] += 4;
+                break;
+            case '@':
+                skipAnnotation(data, at);
+                break;
+            case '[': {
+                int values = readUnsignedShort(data, at[0]);
+                at[0] += 2;
+                for (int v = 0; v < values; v++) {
+                    skipElementValue(data, at);
+                }
+                break;
+            }
+            default:
+                fail("Unknown element_value tag '" + tag + "' -- the annotation walk cannot continue");
+        }
+    }
 }

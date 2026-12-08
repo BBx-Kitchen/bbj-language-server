@@ -1,10 +1,9 @@
 # .github/workflows/preview.yml
 name: Publish Preview Extension
 
+# Previews are published only when started by hand (Actions > Preview > Run workflow):
+# a push to main publishes nothing (decided 2026-12-08: no marketplace publishing for now).
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 # The version bump is computed early in `verify` but now commits only after
@@ -96,7 +95,7 @@ jobs:
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
@@ -234,7 +233,7 @@ jobs:
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0

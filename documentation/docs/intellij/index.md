@@ -31,7 +31,7 @@ The BBj Language Support plugin provides comprehensive IDE support for BBj devel
 
 ## Requirements
 
-- **IntelliJ IDEA** 2024.2 or higher (Community or Ultimate)
+- **IntelliJ IDEA** 2025.3 or higher
 - **BBj** 25.00 or higher
 - **BBj** 26.03 or higher for live compiler diagnostics (an earlier BBj keeps the save-time
   compiler check), and for formatting and Denumber (an earlier BBj has neither)
