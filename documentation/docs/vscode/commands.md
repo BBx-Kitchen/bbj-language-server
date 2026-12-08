@@ -53,6 +53,18 @@ Runs the current BBj program as a DWC (Dynamic Web Client) application.
 **Note:** requires Enterprise Manager authentication, prompted automatically like
 Run As BUI Program above.
 
+### Debug As BBj Program
+
+Runs the current BBj program the way Run As BBj Program runs it, under the debugger: breakpoints,
+stepping and variables. No default key. See [Debugging](./debugging.md).
+
+**Command ID:** `bbj.debugProgram`
+
+**Usage:**
+- Open a `.bbj` file
+- Right-click and select "Debug As BBj Program", or use the run menu in the editor title bar
+- F5 without a `launch.json` does the same for the open `.bbj` file
+
 ## Build Commands
 
 ### Compile BBj Program (`Alt+C`)
@@ -254,6 +266,7 @@ Right-click in a BBj file editor (not for `.bbjt` files) to access:
 - Run As BBj Program
 - Run As BUI Program
 - Run As DWC Program
+- Debug As BBj Program
 - Compile BBj Program
 - Denumber BBj Program
 - The [composer commands](./composers.md) (Compose MSGBOX, Compose MSGBOX (visual), Compose
@@ -262,11 +275,12 @@ Right-click in a BBj file editor (not for `.bbjt` files) to access:
 
 ### Explorer Context Menu
 
-Right-click on a `.bbj` file in the Explorer to access the same five commands.
+Right-click on a `.bbj` file in the Explorer to access the same commands.
 
 ### Editor Title Bar
 
-Run, compile and denumber buttons appear in the editor title bar when editing BBj files.
+Run, compile and denumber buttons appear in the editor title bar when editing BBj files. Debug As
+BBj Program is in the title bar's Run and Debug menu.
 
 ## Auto-Save Option
 

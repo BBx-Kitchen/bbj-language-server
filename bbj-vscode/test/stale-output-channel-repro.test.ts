@@ -99,12 +99,19 @@ vi.mock('vscode', () => {
             executeCommand: vi.fn(),
         },
         languages: {
+            registerEvaluatableExpressionProvider: vi.fn(() => ({ dispose: vi.fn() })),
             registerDocumentFormattingEditProvider: vi.fn(),
             registerCodeActionsProvider: vi.fn(),
             registerCodeLensProvider: vi.fn(),
             onDidChangeDiagnostics: vi.fn(() => disposable()),
             getDiagnostics: vi.fn(() => []),
             setTextDocumentLanguage: vi.fn(),
+        },
+        // The BBj debugger registers here (src/debug/debug-registration.ts).
+        debug: {
+            registerDebugAdapterDescriptorFactory: vi.fn(() => ({ dispose: vi.fn() })),
+            registerDebugConfigurationProvider: vi.fn(() => ({ dispose: vi.fn() })),
+            registerDebugAdapterTrackerFactory: vi.fn(() => ({ dispose: vi.fn() })),
         },
         workspace: {
             createFileSystemWatcher: vi.fn(() => disposable()),

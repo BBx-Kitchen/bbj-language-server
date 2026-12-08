@@ -45,6 +45,7 @@ import { NO_ACTIVE_BBJ_FILE_MESSAGE, resolveRunTarget, toActiveEditorSnapshot } 
 import { ensureValidToken, getEMCredentials as getStoredEMCredentials, registerEmLoginCommand } from './em-auth.js';
 
 import Commands from './Commands/Commands.cjs';
+import { registerDebugger } from './debug/debug-registration.js';
 
 let client: LanguageClient;
 let clientStarter: LanguageClientStarter;
@@ -538,6 +539,7 @@ export function activate(context: vscode.ExtensionContext): void {
     registerConfigFileCommands(context);
     registerEmLoginCommand(context, { outputChannel });
     registerRunCommands(context, { outputChannel });
+    registerDebugger(context, { outputChannel }); // BBj debugger (DAP server in BBjServices)
     registerCompileCommands(context);
     registerJavaClasspathCommands(context, { client, ensureStarted: () => ensureStartedForCommand(clientStarter) });
     registerFormatterSettingsLink(context, { client });

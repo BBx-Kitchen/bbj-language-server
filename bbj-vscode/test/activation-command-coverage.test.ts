@@ -90,6 +90,25 @@ vi.mock('vscode', () => {
             }),
             getDiagnostics: vi.fn(() => []),
             setTextDocumentLanguage: vi.fn(),
+            registerEvaluatableExpressionProvider: vi.fn(() => {
+                trace.push('debug:evaluatableExpression');
+                return disposable();
+            }),
+        },
+        // The BBj debugger registers here (src/debug/debug-registration.ts).
+        debug: {
+            registerDebugAdapterDescriptorFactory: vi.fn(() => {
+                trace.push('debug:adapterDescriptorFactory');
+                return disposable();
+            }),
+            registerDebugConfigurationProvider: vi.fn(() => {
+                trace.push('debug:configurationProvider');
+                return disposable();
+            }),
+            registerDebugAdapterTrackerFactory: vi.fn(() => {
+                trace.push('debug:adapterTrackerFactory');
+                return disposable();
+            }),
         },
         workspace: {
             createFileSystemWatcher: vi.fn(() => {
@@ -256,6 +275,11 @@ const EXPECTED_SEQUENCE = [
     'command:bbj.run',
     'command:bbj.runBUI',
     'command:bbj.runDWC',
+    'debug:adapterDescriptorFactory',
+    'debug:evaluatableExpression',
+    'debug:configurationProvider',
+    'debug:adapterTrackerFactory',
+    'command:bbj.debugProgram',
     'command:bbj.compile',
     'command:bbj.denumber',
     'command:bbj.decompile',
@@ -282,7 +306,7 @@ const EXPECTED_SEQUENCE = [
     'onDidChangeConfiguration',
     'onDidOpenTextDocument',
 ];
-const EXPECTED_SUBSCRIPTIONS_LENGTH = 38;
+const EXPECTED_SUBSCRIPTIONS_LENGTH = 43; // 38 + the five debugger registrations
 
 let context: Parameters<typeof activate>[0];
 

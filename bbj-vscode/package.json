@@ -207,6 +207,12 @@
         "category": "BBj",
         "command": "bbj.composeCvs",
         "title": "Compose CVS() (visual)…"
+      },
+      {
+        "category": "BBj",
+        "command": "bbj.debugProgram",
+        "title": "Debug As BBj Program",
+        "icon": "$(debug-alt)"
       }
     ],
     "keybindings": [
@@ -236,6 +242,11 @@
         {
           "when": "(resourceLangId == bbj && resourceExtname != .bbjt) || resourceLangId == bbx",
           "command": "bbj.run",
+          "group": "BBj@1"
+        },
+        {
+          "when": "resourceLangId == bbj && resourceExtname != .bbjt",
+          "command": "bbj.debugProgram",
           "group": "BBj@1"
         },
         {
@@ -328,6 +339,11 @@
           "group": "BBj@1"
         },
         {
+          "when": "resourceLangId == bbj && resourceExtname != .bbjt",
+          "command": "bbj.debugProgram",
+          "group": "BBj@1"
+        },
+        {
           "when": "(resourceLangId == bbj && resourceExtname != .bbjt) || resourceLangId == bbx",
           "command": "bbj.runBUI",
           "group": "BBj@2"
@@ -356,6 +372,13 @@
           "when": "!explorerResourceIsFolder && resourceScheme == file && (resourceLangId == bbj || resourceExtname == .pub || resourceExtname == .src || resourceFilename =~ /^[^.]+$/)",
           "command": "bbj.decompileReadonly",
           "group": "BBj@7"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "when": "resourceLangId == bbj && resourceExtname != .bbjt",
+          "command": "bbj.debugProgram",
+          "group": "navigation@1"
         }
       ]
     },
@@ -817,12 +840,188 @@
       "[bbj]": {
         "editor.wordSeparators": "`~^&*()-=+[{]}\\|;:'\",.<>/?"
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "bbj"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "bbj",
+        "label": "BBj",
+        "languages": [
+          "bbj"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Absolute path of the .bbj program to debug.",
+                "default": "${file}",
+                "markdownDescription": "The `.bbj` program to debug. `${file}` is the file open in the editor. Without a `launch.json` at all, F5 debugs the open `.bbj` file. Required, except for a `\"client\": \"dwc\"` or `\"bui\"` launch (the app in Enterprise Manager names the program; set it anyway so VS Code finds the source)."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Program arguments, seen by the program as ARGV(1), ARGV(2), ... (ARGV(0) is the bbj executable). Strings only; write numbers in quotes.",
+                "default": [],
+                "markdownDescription": "Program arguments, as after `-` on the `bbj` command line. The program reads them as `ARGV(1)`, `ARGV(2)`, ... (`ARGV(0)` is the bbj executable). Strings only: write `\"3\"`, not `3`.\n\nExample: `[\"one\", \"two words\", \"3\"]`"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first statement of the program.",
+                "default": false,
+                "markdownDescription": "Stop at the first statement, before the program does anything, as if there were a breakpoint on it."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory of the program (bbj -WD). Default: as Run As BBj Program, the workspace folder of the program, else its directory.",
+                "markdownDescription": "Working directory of the program (`bbj -WD`): where relative file names in `OPEN`, `CALL` and `RUN` are looked up. Default: the same as **Run As BBj Program**: the workspace folder that contains the program, else the program's own directory."
+              },
+              "config": {
+                "type": "string",
+                "description": "config.bbx to run with (bbj -c). Default: as Run As BBj Program, the config file the BBj extension resolved (bbj.configPath, else the one in bbj.home).",
+                "markdownDescription": "The `config.bbx` to run with (`bbj -c`): prefixes, aliases, terminals. Default: the same as **Run As BBj Program**: the config file the BBj extension resolved (the `bbj.configPath` setting, else the one in `bbj.home`). Without one, the launch stops with Run's message."
+              },
+              "classpath": {
+                "type": "string",
+                "description": "Classpath name from Enterprise Manager to run with (bbj -CP). Default: as Run As BBj Program, the bbj.classpath setting. \"\" runs without one.",
+                "markdownDescription": "Name of a classpath defined in Enterprise Manager to run with (`bbj -CP<name>`). Default: the same as **Run As BBj Program**: the `bbj.classpath` setting. Set it to `\"\"` to run without one."
+              },
+              "bbjHome": {
+                "type": "string",
+                "description": "BBj installation directory of the BBjServices that runs the DAP server. Default: the bbj.home setting of the BBj extension.",
+                "markdownDescription": "BBj installation directory of the BBjServices that runs the DAP server. The debugger reads the server's launch secret from `<bbjHome>/cfg/dap-server.secret` (written at each start, readable only by the user that runs BBjServices). Default: the BBj extension's `bbj.home` setting."
+              },
+              "port": {
+                "type": "number",
+                "description": "Port of the BBj DAP server in BBjServices (127.0.0.1). Default: read from com.basis.debugServer.addr in BBj.properties.",
+                "markdownDescription": "Port of the BBj DAP server in BBjServices, on this machine (127.0.0.1). Normally leave it out: the debugger reads it from `com.basis.debugServer.addr` in `<bbjHome>/cfg/BBj.properties`, as BBjServices does. Set it only to override that."
+              },
+              "console": {
+                "type": "string",
+                "enum": [
+                  "window",
+                  "io"
+                ],
+                "enumDescriptions": [
+                  "SysConsole window (T0), as a plain bbj run. GUI programs need it.",
+                  "No window: program output in the Debug Console (terminal IO). No GUI, no INPUT from the keyboard."
+                ],
+                "description": "Where the program runs.",
+                "default": "window",
+                "markdownDescription": "Where the program runs.\n\n- `\"window\"` (default): in a SysConsole window, exactly as `bbj program.bbj` runs it. `PRINT`, `INPUT`, GUI (`SYSGUI`, `BBjAPI().openSysGui()`) work as always. Nothing in the program needs to change.\n- `\"io\"`: no window. `PRINT` output appears in the VS Code Debug Console. No GUI, no `INPUT` from the keyboard. For programs that only print."
+              },
+              "client": {
+                "type": "string",
+                "enum": [
+                  "dwc",
+                  "bui"
+                ],
+                "enumDescriptions": [
+                  "DWC: the browser starts the program, a GUI or character (CUI) program (an app registered in Enterprise Manager with DWC enabled); VS Code opens \"url\" with a debug token and the session attaches.",
+                  "BUI: the browser starts the program, a GUI program (an app registered in Enterprise Manager with BUI enabled); VS Code opens \"url\" with a debug token and the session attaches."
+                ],
+                "markdownDescription": "Leave out for a SysConsole or GUI program run on this machine (the default).\n\n- `\"dwc\"`: debug a DWC app, GUI or character (CUI) program.\n- `\"bui\"`: debug a BUI app.\n\nVS Code opens `url` in the browser with `?bbjdebug=<token>`; BBjServices starts that one browser session with the debugger. WebUI is not supported yet (a WebUI program is a GUI program: debug it as a plain GUI program)."
+              },
+              "url": {
+                "type": "string",
+                "markdownDescription": "For `\"client\": \"dwc\"` or `\"bui\"`: the app's URL from Enterprise Manager, for example `http://localhost:8888/webapp/myapp` (DWC) or `http://localhost:8888/apps/myapp` (BUI)."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "bbj",
+            "request": "launch",
+            "name": "Debug BBj file",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "BBj: Debug the open file",
+            "description": "Runs the .bbj file open in the editor, in a SysConsole window, as bbj would.",
+            "body": {
+              "type": "bbj",
+              "request": "launch",
+              "name": "Debug BBj file",
+              "program": "^\"\\${file}\""
+            }
+          },
+          {
+            "label": "BBj: Debug a program with arguments",
+            "description": "A fixed program with ARGV arguments and a working directory.",
+            "body": {
+              "type": "bbj",
+              "request": "launch",
+              "name": "Debug ${1:program}.bbj",
+              "program": "^\"\\${workspaceFolder}/${1:program}.bbj\"",
+              "args": [
+                "${2:arg1}"
+              ],
+              "cwd": "^\"\\${workspaceFolder}\""
+            }
+          },
+          {
+            "label": "BBj: Debug, stop at the first statement",
+            "description": "Stops before the program does anything.",
+            "body": {
+              "type": "bbj",
+              "request": "launch",
+              "name": "Debug BBj file, stop at entry",
+              "program": "^\"\\${file}\"",
+              "stopOnEntry": true
+            }
+          },
+          {
+            "label": "BBj: Debug, output in VS Code (no window)",
+            "description": "PRINT output in the Debug Console. No GUI, no keyboard INPUT.",
+            "body": {
+              "type": "bbj",
+              "request": "launch",
+              "name": "Debug BBj file, output in VS Code",
+              "program": "^\"\\${file}\"",
+              "console": "io"
+            }
+          },
+          {
+            "label": "BBj: Debug a DWC app",
+            "description": "GUI or character (CUI) program. Opens the app in the browser and debugs that browser session.",
+            "body": {
+              "type": "bbj",
+              "request": "launch",
+              "name": "Debug DWC app ${1:myapp}",
+              "client": "dwc",
+              "url": "http://localhost:8888/webapp/${1:myapp}"
+            }
+          },
+          {
+            "label": "BBj: Debug a BUI app",
+            "description": "Opens the app in the browser and debugs that browser session.",
+            "body": {
+              "type": "bbj",
+              "request": "launch",
+              "name": "Debug BUI app ${1:myapp}",
+              "client": "bui",
+              "url": "http://localhost:8888/apps/${1:myapp}"
+            }
+          }
+        ]
+      }
+    ]
   },
   "activationEvents": [
     "onLanguage:bbj",
     "onLanguage:bbx-config",
-    "onStartupFinished"
+    "onStartupFinished",
+    "onDebugResolve:bbj"
   ],
   "main": "./out/extension.cjs",
   "scripts": {
