@@ -69,6 +69,8 @@ class Lsp4ijImportAllowlistTest {
         Map.entry("com/basis/bbj/intellij/debug/BbjDebugAdapterDescriptor.java",
             Set.of("DAPDebugProcess", "DebugMode", "DAPClient", "DebugAdapterServerDefinition",
                 "DAPProcessTerminatedListener", "DebugAdapterDescriptor", "ServerReadyConfig", "ServerTrace")),
+        Map.entry("com/basis/bbj/intellij/debug/BbjDebugAdapterVariableSupport.java",
+            Set.of("DebugAdapterVariableSupport")),
         Map.entry("com/basis/bbj/intellij/debug/BbjDapClient.java",
             Set.of("DAPDebugProcess", "DebugMode", "DAPClient", "ServerTrace")),
         Map.entry("com/basis/bbj/intellij/debug/BbjDebugRunConfiguration.java",
@@ -263,6 +265,6 @@ class Lsp4ijImportAllowlistTest {
         // test's own source, never assembled from scanMainSources()'s return value. This test
         // exists only to document that invariant for the acceptance-criteria grep, since a purely
         // structural property cannot be asserted with a runtime check without contradicting itself.
-        assertEquals(17, ALLOWLIST.size());
+        assertEquals(18, ALLOWLIST.size());
     }
 }

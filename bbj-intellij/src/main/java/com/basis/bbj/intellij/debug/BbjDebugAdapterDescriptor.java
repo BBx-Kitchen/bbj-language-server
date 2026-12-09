@@ -66,6 +66,8 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
     public BbjDebugAdapterDescriptor(@NotNull RunConfigurationOptions options, @NotNull ExecutionEnvironment environment,
                                      @Nullable DebugAdapterServerDefinition serverDefinition) {
         super(options, environment, serverDefinition);
+        // BBj's hover text (cust!, qty[i], line.item$) instead of LSP4IJ's Java identifiers.
+        setVariableSupport(new BbjDebugAdapterVariableSupport());
     }
 
     /** Set when {@link #prepare()} failed inside {@link #getServerReadyConfig}, which cannot throw it. */
