@@ -27,14 +27,15 @@ function writeCfg(name: string, text: string): string {
     return file;
 }
 
-describe('parseAddress (as BBjDapWrapper.startFromProperty; same cases as BbjDapEndpointTest)', () => {
+describe('parseAddress (as DebugServerConfig.parse; same cases as BbjDapEndpointTest)', () => {
     test.each([
+        ['127.0.0.1:4711:true', 4711], ['localhost:5000:TRUE', 5000], ['::1:4711:true', 4711], ['[::1]:4711:true', 4711],
         ['127.0.0.1:4711', 4711], ['localhost:5000', 5000], ['[::1]:4711', 4711], ['::1:4711', 4711], ['127.0.0.2:4711', 4711],
     ])('%s gives %d', (value, port) => {
         expect(parseAddress(value)).toBe(port);
     });
 
-    test.each(['4711', ':4711', '127.0.0.1:', '127.0.0.1:x', '10.0.0.5:4711', 'example.com:4711', '127.0.0.1:0', '127.0.0.1:65536', '127.0.0.300:4711'])(
+    test.each(['127.0.0.1:true', '127.0.0.1:4711:maybe', '4711', ':4711', '127.0.0.1:', '127.0.0.1:x', '10.0.0.5:4711', 'example.com:4711', '127.0.0.1:0', '127.0.0.1:65536', '127.0.0.300:4711'])(
         '%s is refused', value => {
             expect(() => parseAddress(value)).toThrow(LaunchError);
         });
@@ -42,6 +43,9 @@ describe('parseAddress (as BBjDapWrapper.startFromProperty; same cases as BbjDap
     test('the reasons', () => {
         expect(() => parseAddress('4711')).toThrow(/starts no DAP server/);
         expect(() => parseAddress('10.0.0.5:4711')).toThrow(/loopback/);
+        expect(() => parseAddress('10.0.0.5:4711:true')).toThrow(/loopback/);
+        expect(() => parseAddress('127.0.0.1:4711:false')).toThrow(/switched off/);
+        expect(() => parseAddress('127.0.0.1:4711:false')).toThrow(LaunchError);
     });
 
     test('isLiteralLoopback', () => {

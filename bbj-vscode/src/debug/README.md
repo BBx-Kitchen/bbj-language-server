@@ -1,6 +1,6 @@
 # The BBj debugger in VS Code
 
-This folder is the editor side of the BBj debugger. The debugger engine is not here: BBjServices has it. From trunk r172084 on, BBj has a Debug Adapter Protocol (DAP) server inside BBjServices, switched on with `com.basis.debugServer.addr=127.0.0.1:4711` in `<BBj home>/cfg/BBj.properties` and loaded from `<BBj home>/.lib/bbjdap`. VS Code talks DAP to that socket directly: the extension starts no adapter process.
+This folder is the editor side of the BBj debugger. The debugger engine is not here: BBjServices has it. From trunk r172084 on, BBj has a Debug Adapter Protocol (DAP) server inside BBjServices, switched on with `com.basis.debugServer.addr=127.0.0.1:4711:true` (host:port:enabled, like the language server) in `<BBj home>/cfg/BBj.properties` and loaded from `<BBj home>/.lib/bbjdap`. VS Code talks DAP to that socket directly: the extension starts no adapter process.
 
 User guide: `documentation/docs/vscode/debugging.md` (https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/debugging).
 

@@ -81,7 +81,7 @@ describe('launch error cases (real files and sockets)', () => {
     test('com.basis.debugServer.addr not set: says how, and that the build needs bbjdap', async () => {
         writeProps('com.basis.other=1\n');
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(
-            /has no DAP server switched on\. Set com\.basis\.debugServer\.addr=127\.0\.0\.1:4711 in .*BBj\.properties and restart BBjServices\. Debugging needs a BBj build with the DAP debugger \(bbjdap\)\./);
+            /has no DAP server switched on\. Set com\.basis\.debugServer\.addr=127\.0\.0\.1:4711:true in .*BBj\.properties and restart BBjServices\. Debugging needs a BBj build with the DAP debugger \(bbjdap\)\./);
     });
 
     test('address not on loopback is refused', async () => {

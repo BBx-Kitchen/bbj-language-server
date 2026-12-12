@@ -24,10 +24,12 @@ the source, and no `launch.json` is needed.
 - The debug server switched on in `<BBj home>/cfg/BBj.properties`:
 
   ```properties
-  com.basis.debugServer.addr=127.0.0.1\:4711
+  com.basis.debugServer.addr=127.0.0.1\:4711\:true
   ```
 
-  then restart BBjServices.
+  then restart BBjServices. The value is `host:port:enabled`, the same form as the language
+  server's `com.basis.languageServer.addr`; `false` switches the debug server off. The host must be
+  a localhost address. A value without the flag (`127.0.0.1\:4711`) also means on.
 - BBjServices running on this machine, as your user. At each start the debug server writes a new
   secret to `<BBj home>/cfg/dap-server.secret`, readable only by that user, and starts programs only
   for a debugger that sends it. Other users of the machine cannot start programs through it.
@@ -168,8 +170,8 @@ a message, most of them starting with "BBj debugger:".
 | `bbj.home settings cannot be found - you must add this to the configuration` | Set `bbj.home` ("Open Settings"), as for Run As BBj Program. |
 | `BBj home does not exist: …` | Fix `bbj.home`, or `bbjHome` in `launch.json`. |
 | `No config file could be resolved for this run. …` | Set `bbj.configPath`, or a `bbj.home` that has a config file. |
-| `BBjServices has no DAP server switched on. Set com.basis.debugServer.addr=127.0.0.1:4711 in … and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjdap).` | See [Requirements](#requirements). |
-| `com.basis.debugServer.addr is "…": …` | The value must be a loopback `host:port`, for example `127.0.0.1\:4711`. |
+| `BBjServices has no DAP server switched on. Set com.basis.debugServer.addr=127.0.0.1:4711:true in … and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjdap).` | See [Requirements](#requirements). |
+| `com.basis.debugServer.addr is "…": …` | The value must be a loopback `host:port:enabled`, for example `127.0.0.1\:4711\:true`; with `false` the debug server is switched off. |
 | `The BBj DAP server is not installed: <BBj home>/.lib/bbjdap is missing. …` | Copy the folder `bbjdap` from the debugger kit into `<BBj home>/.lib` and restart BBjServices. `deployJars` deletes that folder. |
 | `The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?` | Start or restart BBjServices; look for errors in `<BBj home>/log/dap-server.log`. |
 | `…dap-server.secret does not exist. …` | BBjServices has not started its debug server, or `bbj.home` is not the BBj home of the running BBjServices. |

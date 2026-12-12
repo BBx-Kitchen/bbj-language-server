@@ -23,7 +23,7 @@ import { getProperties } from 'properties-file';
 
 /** The BBj.properties key that switches the DAP server on and names its address. */
 export const ADDRESS_PROPERTY = 'com.basis.debugServer.addr';
-const EXPECTED = 'expected host:port such as 127.0.0.1:4711';
+const EXPECTED = 'expected host:port:enabled such as 127.0.0.1:4711:true';
 
 /**
  * Run As BBj Program's message when `bbj.home` is empty (`getBBjHome` in `Commands.cjs`).
@@ -72,17 +72,27 @@ export function isLiteralLoopback(host: string): boolean {
 
 /**
  * The port of com.basis.debugServer.addr, read as BBjServices reads it
- * (BBjDapWrapper.startFromProperty): host:port split at the last colon, a non-empty
- * loopback host; the server then listens on 127.0.0.1:<port>.
+ * (DebugServerConfig.parse): host:port:enabled like the language server's address, the
+ * flag taken from the right; host:port without the flag means enabled. Then host:port is
+ * split at the last colon, with a non-empty loopback host; the server listens on
+ * 127.0.0.1:<port>.
  */
 export function parseAddress(value: string): number {
     const invalid = (reason: string) => new LaunchError(ADDRESS_PROPERTY + ' is "' + value + '": ' + reason);
-    const colon = value.lastIndexOf(':');
+    let address = value;
+    const flag = /:\s*(true|false)\s*$/i.exec(address);
+    if (flag) {
+        if (flag[1].toLowerCase() === 'false') {
+            throw invalid('the DAP server is switched off. Set the last field to true (for example 127.0.0.1:4711:true) and restart BBjServices.');
+        }
+        address = address.slice(0, flag.index);
+    }
+    const colon = address.lastIndexOf(':');
     if (colon <= 0) {
         throw invalid('BBjServices starts no DAP server with that value; ' + EXPECTED);
     }
-    const host = value.slice(0, colon);
-    const portText = value.slice(colon + 1);
+    const host = address.slice(0, colon).trim();
+    const portText = address.slice(colon + 1).trim();
     if (!/^\d+$/.test(portText)) {
         throw invalid('BBjServices starts no DAP server with that value; ' + EXPECTED);
     }
@@ -120,7 +130,7 @@ export function dapPort(bbjHome: string): number {
         // Same text as IntelliJ, plus one sentence for a BBj that has no DAP server at all
         // (decisions.md 2026-12-07, decision 2).
         throw new LaunchError('BBjServices has no DAP server switched on. Set ' + ADDRESS_PROPERTY
-            + '=127.0.0.1:4711 in ' + file + ' and restart BBjServices.'
+            + '=127.0.0.1:4711:true in ' + file + ' and restart BBjServices.'
             + ' Debugging needs a BBj build with the DAP debugger (bbjdap).');
     }
     return parseAddress(value);

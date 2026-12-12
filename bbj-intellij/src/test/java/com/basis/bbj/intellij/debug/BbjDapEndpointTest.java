@@ -35,6 +35,23 @@ class BbjDapEndpointTest {
     }
 
     @Test
+    void readsTheLanguageServerFormHostPortEnabled() throws IOException {
+        properties("com.basis.debugServer.addr=127.0.0.1\\:4711\\:true\n");
+        assertEquals(4711, BbjDapEndpoint.fromBbjHome(home).port());
+        assertEquals("127.0.0.1:5000", BbjDapEndpoint.parse("localhost:5000:TRUE").toString());
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("::1:4711:true").toString());
+        assertEquals("127.0.0.1:4711", BbjDapEndpoint.parse("[::1]:4711:true").toString());
+    }
+
+    @Test
+    void enabledFalseSaysTheServerIsSwitchedOff() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+            () -> BbjDapEndpoint.parse("127.0.0.1:4711:false"));
+        assertTrue(ex.getMessage().contains("switched off"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("127.0.0.1:4711:true"), ex.getMessage());
+    }
+
+    @Test
     void noPropertyMeansNoDapServer() throws IOException {
         properties("com.basis.other=1\n");
         assertNull(BbjDapEndpoint.fromBbjHome(home));
@@ -62,7 +79,7 @@ class BbjDapEndpointTest {
     @Test
     void aValueTheServerRejectsSaysItStartsNoServerAndShowsTheExpectedForm() {
         // The server needs a colon after a non-empty host: a bare port or ":port" starts nothing.
-        for (String bad : new String[] {"4711", ":4711", "127.0.0.1:", "host:port", "127.0.0.1: 4711"}) {
+        for (String bad : new String[] {"4711", ":4711", "127.0.0.1:", "host:port", "127.0.0.1:true", "127.0.0.1:4711:maybe"}) {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> BbjDapEndpoint.parse(bad), bad);
             assertTrue(ex.getMessage().contains(BbjDapEndpoint.ADDRESS_PROPERTY), ex.getMessage());
