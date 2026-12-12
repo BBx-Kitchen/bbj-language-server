@@ -35,7 +35,7 @@ The plugin is declared in `src/main/resources/META-INF/plugin.xml`.
 
 ## The debugger (`debug` package)
 
-The plugin does not contain a debugger engine. BBjServices does: from trunk r172084 on, BBj has a Debug Adapter Protocol (DAP) server, switched on with `com.basis.debugServer.addr=127.0.0.1:4711` in `cfg/BBj.properties` and loaded from `<BBj home>/.lib/bbjdap`. The plugin is a DAP client. It uses LSP4IJ's DAP support for the debugger UI (breakpoints, stepping, variables, watches).
+The plugin does not contain a debugger engine. BBjServices does: from trunk r172084 on, BBj has a Debug Adapter Protocol (DAP) server, switched on with `com.basis.debugServer.addr=127.0.0.1:4711:true` (host:port:enabled, like the language server) in `cfg/BBj.properties` and loaded from `<BBj home>/.lib/bbjdap`. The plugin is a DAP client. It uses LSP4IJ's DAP support for the debugger UI (breakpoints, stepping, variables, watches).
 
 What a debug launch does:
 

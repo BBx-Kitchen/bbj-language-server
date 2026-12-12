@@ -19,7 +19,8 @@ import java.util.Properties;
  * Where the BBj DAP server listens and how a launch proves it may use it.
  * <p>
  * BBjServices starts its DAP server only when {@code com.basis.debugServer.addr} is set in
- * {@code <BBj home>/cfg/BBj.properties} (for example {@code 127.0.0.1:4711}). At each start it
+ * {@code <BBj home>/cfg/BBj.properties} and enabled (for example {@code 127.0.0.1:4711:true}, the same
+ * form as the language server's address; {@code host:port} without the flag also means enabled). At each start it
  * writes a fresh secret to {@code <BBj home>/cfg/dap-server.secret}, readable only by the
  * BBjServices account; a {@code launch} without that secret is refused. Everything here is plain
  * Java with no IntelliJ dependency, so it is unit-tested directly.
@@ -35,7 +36,7 @@ public final class BbjDapEndpoint {
     public static final String DEFAULT_HOST = "127.0.0.1";
     public static final int DEFAULT_PORT = 4711;
 
-    private static final String EXPECTED = "expected host:port such as " + DEFAULT_HOST + ":" + DEFAULT_PORT;
+    private static final String EXPECTED = "expected host:port:enabled such as " + DEFAULT_HOST + ":" + DEFAULT_PORT + ":true";
 
     private final int m_port;
 
@@ -69,8 +70,9 @@ public final class BbjDapEndpoint {
     }
 
     /**
-     * Parses the property as BBjServices does ({@code BBjDapWrapper.startFromProperty}): {@code
-     * host:port} split at the last colon, a non-empty host that is a loopback address, and then
+     * Parses the property as BBjServices does ({@code DebugServerConfig.parse}): an enabled flag
+     * taken from the right ({@code host:port:enabled}; {@code false} means the server is off, no
+     * flag means on), then {@code host:port} split at the last colon, a non-empty host that is a loopback address, and then
      * the server listens on {@code 127.0.0.1:<port>} whatever the host. A value the server rejects
      * starts no server, so it is rejected here with that reason rather than connected to.
      * <p>
@@ -79,14 +81,26 @@ public final class BbjDapEndpoint {
      * forms: {@code 127.x.x.x}, {@code localhost}, and IPv6 loopback ({@code ::1}, also in brackets).
      */
     static @NotNull BbjDapEndpoint parse(@NotNull String value) {
-        int colon = value.lastIndexOf(':');
+        String address = value;
+        int last = address.lastIndexOf(':');
+        if (last > 0) {
+            String flag = address.substring(last + 1).trim();
+            if (flag.equalsIgnoreCase("false")) {
+                throw invalid(value, "the DAP server is switched off. Set the last field to true (for example "
+                    + DEFAULT_HOST + ":" + DEFAULT_PORT + ":true) and restart BBjServices.");
+            }
+            if (flag.equalsIgnoreCase("true")) {
+                address = address.substring(0, last);
+            }
+        }
+        int colon = address.lastIndexOf(':');
         if (colon <= 0) {
             throw invalid(value, "BBjServices starts no DAP server with that value; " + EXPECTED);
         }
-        String host = value.substring(0, colon);
+        String host = address.substring(0, colon).trim();
         int port;
         try {
-            port = Integer.parseInt(value.substring(colon + 1));
+            port = Integer.parseInt(address.substring(colon + 1).trim());
         } catch (NumberFormatException e) {
             throw invalid(value, "BBjServices starts no DAP server with that value; " + EXPECTED);
         }
