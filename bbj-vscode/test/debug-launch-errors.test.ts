@@ -78,10 +78,10 @@ describe('launch error cases (real files and sockets)', () => {
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(/Cannot read .*BBj\.properties: ENOENT/);
     });
 
-    test('com.basis.debugServer.addr not set: says how, and that the build needs bbjdap', async () => {
+    test('com.basis.debugServer.addr not set: says how, and that the build needs bbjds', async () => {
         writeProps('com.basis.other=1\n');
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(
-            /has no DAP server switched on\. Set com\.basis\.debugServer\.addr=127\.0\.0\.1:4711:true in .*BBj\.properties and restart BBjServices\. Debugging needs a BBj build with the DAP debugger \(bbjdap\)\./);
+            /has no DAP server switched on\. Set com\.basis\.debugServer\.addr=127\.0\.0\.1:4711:true in .*BBj\.properties and restart BBjServices\. Debugging needs a BBj build with the DAP debugger \(bbjds\)\./);
     });
 
     test('address not on loopback is refused', async () => {
@@ -89,15 +89,15 @@ describe('launch error cases (real files and sockets)', () => {
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(/10\.1\.2\.3/);
     });
 
-    test('bbjdap not installed and nothing listens: says what is missing', async () => {
+    test('bbjds not installed and nothing listens: says what is missing', async () => {
         const port = await closedPort();
         writeProps(`com.basis.debugServer.addr=127.0.0.1\\:${port}\n`);
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(
-            `The BBj DAP server is not installed: ${path.join(home, '.lib', 'bbjdap')} is missing. Copy the folder bbjdap from the debugger kit there and restart BBjServices.`);
+            `The BBj DAP server is not installed: ${path.join(home, '.lib', 'bbjds')} is missing. Copy the folder bbjds from the debugger kit there and restart BBjServices.`);
     });
 
     test('BBjServices stopped (nothing listens): not reachable', async () => {
-        fs.mkdirSync(path.join(home, '.lib', 'bbjdap'), { recursive: true });
+        fs.mkdirSync(path.join(home, '.lib', 'bbjds'), { recursive: true });
         const port = await closedPort();
         writeProps(`com.basis.debugServer.addr=127.0.0.1\\:${port}\n`);
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(

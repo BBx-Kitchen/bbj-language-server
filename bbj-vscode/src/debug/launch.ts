@@ -131,21 +131,21 @@ export function dapPort(bbjHome: string): number {
         // (decisions.md 2026-12-07, decision 2).
         throw new LaunchError('BBjServices has no DAP server switched on. Set ' + ADDRESS_PROPERTY
             + '=127.0.0.1:4711:true in ' + file + ' and restart BBjServices.'
-            + ' Debugging needs a BBj build with the DAP debugger (bbjdap).');
+            + ' Debugging needs a BBj build with the DAP debugger (bbjds).');
     }
     return parseAddress(value);
 }
 
 /**
- * Without `<BBj home>/.lib/bbjdap` BBjServices starts no DAP server (BBjDapWrapper.start logs
+ * Without `<BBj home>/.lib/bbjds` BBjServices starts no DAP server (BBjDapWrapper.start logs
  * "BBj DAP server not installed"); `deployJars` deletes that folder. Checked only when the
  * server is not reachable, so a working setup is never second-guessed. Same text as IntelliJ.
  */
 export function requireDapServerInstalled(bbjHome: string): void {
-    const dir = path.join(bbjHome, '.lib', 'bbjdap');
+    const dir = path.join(bbjHome, '.lib', 'bbjds');
     if (!fs.existsSync(dir)) {
         throw new LaunchError('The BBj DAP server is not installed: ' + dir + ' is missing.'
-            + ' Copy the folder bbjdap from the debugger kit there and restart BBjServices.');
+            + ' Copy the folder bbjds from the debugger kit there and restart BBjServices.');
     }
 }
 
