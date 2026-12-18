@@ -73,7 +73,7 @@ describe('dapPort and readSecret in a fake BBj home', () => {
         expect(() => dapPort(home)).toThrow(/Cannot read .*BBj\.properties/);
         writeCfg('BBj.properties', 'x=1\n');
         expect(() => dapPort(home)).toThrow(/has no DAP server switched on/);
-        expect(() => dapPort(home)).toThrow(/needs a BBj build with the DAP debugger \(bbjdap\)/);
+        expect(() => dapPort(home)).toThrow(/needs a BBj build with the DAP debugger \(bbjds\)/);
         writeCfg('BBj.properties', 'com.basis.debugServer.addr=127.0.0.1\\:4712\n');
         expect(dapPort(home)).toBe(4712);
         writeCfg('BBj.properties', 'com.basis.debugServer.addr=127.0.0.1:4712\n');
@@ -209,14 +209,14 @@ describe('prepareLaunch', () => {
     });
 
     test('server not reachable', async () => {
-        fs.mkdirSync(path.join(home, '.lib', 'bbjdap'), { recursive: true });
+        fs.mkdirSync(path.join(home, '.lib', 'bbjds'), { recursive: true });
         await expect(prepareLaunch({ program: '/ws/x.bbj' }, deps({ isReachable: async () => false })))
             .rejects.toThrow('The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?');
     });
 
-    test('server not reachable and bbjdap missing: not installed', async () => {
+    test('server not reachable and bbjds missing: not installed', async () => {
         await expect(prepareLaunch({ program: '/ws/x.bbj' }, deps({ isReachable: async () => false })))
-            .rejects.toThrow(/^The BBj DAP server is not installed: .*bbjdap is missing\./);
+            .rejects.toThrow(/^The BBj DAP server is not installed: .*bbjds is missing\./);
     });
 
     test('DWC: needs a url; gets a token; no cwd or config', async () => {

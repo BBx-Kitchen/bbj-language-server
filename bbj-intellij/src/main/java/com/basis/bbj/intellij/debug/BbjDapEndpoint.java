@@ -159,18 +159,18 @@ public final class BbjDapEndpoint {
     }
 
     /**
-     * The message when {@code <BBj home>/.lib/bbjdap} is missing, else null. Without that folder
+     * The message when {@code <BBj home>/.lib/bbjds} is missing, else null. Without that folder
      * BBjServices starts no DAP server (BBjDapWrapper.start logs "BBj DAP server not installed");
      * deployJars deletes it. Checked only when the server is not reachable, so a working setup is
      * never second-guessed. Same text as VS Code ({@code requireDapServerInstalled}).
      */
     public static @Nullable String notInstalledMessage(@NotNull Path bbjHome) {
-        Path dir = bbjHome.resolve(".lib").resolve("bbjdap");
+        Path dir = bbjHome.resolve(".lib").resolve("bbjds");
         if (Files.isDirectory(dir)) {
             return null;
         }
         return "The BBj DAP server is not installed: " + dir + " is missing."
-            + " Copy the folder bbjdap from the debugger kit there and restart BBjServices.";
+            + " Copy the folder bbjds from the debugger kit there and restart BBjServices.";
     }
 
     public static @NotNull Path secretFile(@NotNull Path bbjHome) {
