@@ -28,6 +28,7 @@ The BBj Language Support plugin provides comprehensive IDE support for BBj devel
 | [Commands](intellij/commands) | Keyboard shortcuts and run commands |
 | [Composers](intellij/composers) | Dialogs for MSGBOX, addWindow, addChildWindow, CVS() and SETOPTS |
 | [Formatting](intellij/formatting) | Reformat Code, selection, Actions on Save and Denumber |
+| [Debugging](intellij/debugging) | Breakpoints, stepping, variables; needs BBj 27.00 with the installer feature BBj Language/Debug Servers |
 
 ## Requirements
 

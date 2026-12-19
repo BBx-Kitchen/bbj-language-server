@@ -28,6 +28,7 @@ The BBj Language Server provides comprehensive IDE support for BBj development i
 | [Commands](vscode/commands) | Keyboard shortcuts and commands |
 | [Composers](vscode/composers) | Visual editors for MSGBOX, addWindow, CVS() and SETOPTS |
 | [Formatting](vscode/formatting) | Format Document, Format Selection, format on save and Denumber |
+| [Debugging](vscode/debugging) | Breakpoints, stepping, variables; needs BBj 27.00 with the installer feature BBj Language/Debug Servers |
 
 ## Requirements
 

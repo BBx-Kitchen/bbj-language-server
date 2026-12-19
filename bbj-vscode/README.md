@@ -4,7 +4,7 @@ This extension adds support for the BBj language. It allows you to locate your l
 
 ## Documentation
 
-📖 **[Full Documentation](https://BBx-Kitchen.github.io/bbj-language-server/)** | [Getting Started](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/getting-started) | [Features](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/features) | [Configuration](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/configuration) | [Commands](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/commands)
+📖 **[Full Documentation](https://BBx-Kitchen.github.io/bbj-language-server/)** | [Getting Started](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/getting-started) | [Features](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/features) | [Configuration](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/configuration) | [Commands](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/commands) | [Debugging](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/debugging)
 
 ## Features
 
