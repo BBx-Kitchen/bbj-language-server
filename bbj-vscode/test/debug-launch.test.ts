@@ -73,7 +73,7 @@ describe('dapPort and readSecret in a fake BBj home', () => {
         expect(() => dapPort(home)).toThrow(/Cannot read .*BBj\.properties/);
         writeCfg('BBj.properties', 'x=1\n');
         expect(() => dapPort(home)).toThrow(/has no DAP server switched on/);
-        expect(() => dapPort(home)).toThrow(/needs a BBj build with the DAP debugger \(bbjds\)/);
+        expect(() => dapPort(home)).toThrow(/needs BBj 27\.00 or later with the installer feature BBj Language\/Debug Servers/);
         writeCfg('BBj.properties', 'com.basis.debugServer.addr=127.0.0.1\\:4712\n');
         expect(dapPort(home)).toBe(4712);
         writeCfg('BBj.properties', 'com.basis.debugServer.addr=127.0.0.1:4712\n');

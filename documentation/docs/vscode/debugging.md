@@ -20,7 +20,8 @@ the source, and no `launch.json` is needed.
 ## Requirements
 
 - BBj 27.00 or later, installed with the installer feature **BBj Language/Debug Servers** (it puts
-  the debug server in `<BBj home>/.lib/bbjds`).
+  the debug server in `<BBj home>/.lib/bbjds`). The feature is under **Development Environment** and
+  is not ticked by default: tick it.
 - The debug server switched on in `<BBj home>/cfg/BBj.properties`:
 
   ```properties
@@ -170,7 +171,7 @@ a message, most of them starting with "BBj debugger:".
 | `bbj.home settings cannot be found - you must add this to the configuration` | Set `bbj.home` ("Open Settings"), as for Run As BBj Program. |
 | `BBj home does not exist: …` | Fix `bbj.home`, or `bbjHome` in `launch.json`. |
 | `No config file could be resolved for this run. …` | Set `bbj.configPath`, or a `bbj.home` that has a config file. |
-| `BBjServices has no DAP server switched on. Set com.basis.debugServer.addr=127.0.0.1:4711:true in … and restart BBjServices. Debugging needs a BBj build with the DAP debugger (bbjds).` | See [Requirements](#requirements). |
+| `BBjServices has no DAP server switched on. Set com.basis.debugServer.addr=127.0.0.1:4711:true in … and restart BBjServices. Debugging needs BBj 27.00 or later with the installer feature BBj Language/Debug Servers.` | See [Requirements](#requirements). |
 | `com.basis.debugServer.addr is "…": …` | The value must be a loopback `host:port:enabled`, for example `127.0.0.1\:4711\:true`; with `false` the debug server is switched off. |
 | `The BBj DAP server is not installed: <BBj home>/.lib/bbjds is missing. …` | Run the BBj installer again, select **BBj Language/Debug Servers**, and restart BBjServices. |
 | `The BBj DAP server is not reachable at 127.0.0.1:4711. Is BBjServices running (with com.basis.debugServer.addr set)?` | Start or restart BBjServices; look for errors in `<BBj home>/log/dap-server.log`. |

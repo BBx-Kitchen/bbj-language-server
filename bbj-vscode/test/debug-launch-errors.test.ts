@@ -78,10 +78,10 @@ describe('launch error cases (real files and sockets)', () => {
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(/Cannot read .*BBj\.properties: ENOENT/);
     });
 
-    test('com.basis.debugServer.addr not set: says how, and that the build needs bbjds', async () => {
+    test('com.basis.debugServer.addr not set: says how, and that it needs the installer feature', async () => {
         writeProps('com.basis.other=1\n');
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(
-            /has no DAP server switched on\. Set com\.basis\.debugServer\.addr=127\.0\.0\.1:4711:true in .*BBj\.properties and restart BBjServices\. Debugging needs a BBj build with the DAP debugger \(bbjds\)\./);
+            /has no DAP server switched on\. Set com\.basis\.debugServer\.addr=127\.0\.0\.1:4711:true in .*BBj\.properties and restart BBjServices\. Debugging needs BBj 27\.00 or later with the installer feature BBj Language\/Debug Servers\./);
     });
 
     test('address not on loopback is refused', async () => {
@@ -93,7 +93,7 @@ describe('launch error cases (real files and sockets)', () => {
         const port = await closedPort();
         writeProps(`com.basis.debugServer.addr=127.0.0.1\\:${port}\n`);
         await expect(prepareLaunch(program(), deps())).rejects.toThrow(
-            `The BBj DAP server is not installed: ${path.join(home, '.lib', 'bbjds')} is missing. Copy the folder bbjds from the debugger kit there and restart BBjServices.`);
+            `The BBj DAP server is not installed: ${path.join(home, '.lib', 'bbjds')} is missing. Install BBj 27.00 or later with the installer feature BBj Language/Debug Servers (Development Environment) and restart BBjServices.`);
     });
 
     test('BBjServices stopped (nothing listens): not reachable', async () => {

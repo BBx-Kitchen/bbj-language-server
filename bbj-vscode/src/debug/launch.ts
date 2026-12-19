@@ -131,7 +131,7 @@ export function dapPort(bbjHome: string): number {
         // (decisions.md 2026-12-07, decision 2).
         throw new LaunchError('BBjServices has no DAP server switched on. Set ' + ADDRESS_PROPERTY
             + '=127.0.0.1:4711:true in ' + file + ' and restart BBjServices.'
-            + ' Debugging needs a BBj build with the DAP debugger (bbjds).');
+            + ' Debugging needs BBj 27.00 or later with the installer feature BBj Language/Debug Servers.');
     }
     return parseAddress(value);
 }
@@ -145,7 +145,7 @@ export function requireDapServerInstalled(bbjHome: string): void {
     const dir = path.join(bbjHome, '.lib', 'bbjds');
     if (!fs.existsSync(dir)) {
         throw new LaunchError('The BBj DAP server is not installed: ' + dir + ' is missing.'
-            + ' Copy the folder bbjds from the debugger kit there and restart BBjServices.');
+            + ' Install BBj 27.00 or later with the installer feature BBj Language/Debug Servers (Development Environment) and restart BBjServices.');
     }
 }
 
