@@ -80,12 +80,12 @@ intellijPlatform {
         description = file("src/main/resources/META-INF/description.html").readText()
 
         changeNotes = """
-            <h3>Debugger for BBj programs (prototype)</h3>
+            <h3>Debugger for BBj programs</h3>
             <ul>
               <li>Debug As BBj Program in the editor menu and the Project view's BBj Run submenu, and a BBj Debug run configuration</li>
               <li>Breakpoints, stepping, frames and variables (arrays, templates, objects), watches and expressions, program output</li>
               <li>DWC and BUI apps: the browser opens with a debug token once the breakpoints are set</li>
-              <li>Needs a BBjServices with its debug server switched on (com.basis.debugServer.addr in BBj.properties); not yet in a released BBj</li>
+              <li>Needs BBj 27.00 or later, installed with the installer feature BBj Language/Debug Servers (under Development Environment, not ticked by default), and the debug server switched on in BBj.properties: com.basis.debugServer.addr=127.0.0.1\:4711\:true</li>
               <li>Requires IntelliJ IDEA 2025.3 or later and LSP4IJ $lsp4ijVersion or later</li>
             </ul>
             <h3>Formatting and Denumber for BBj files</h3>

@@ -170,7 +170,7 @@ public final class BbjDapEndpoint {
             return null;
         }
         return "The BBj DAP server is not installed: " + dir + " is missing."
-            + " Copy the folder bbjds from the debugger kit there and restart BBjServices.";
+            + " Install BBj 27.00 or later with the installer feature BBj Language/Debug Servers (Development Environment) and restart BBjServices.";
     }
 
     public static @NotNull Path secretFile(@NotNull Path bbjHome) {

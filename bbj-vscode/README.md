@@ -19,15 +19,15 @@ This extension adds support for the BBj language. It allows you to locate your l
 
 Right-click a `.bbj` file and choose **Debug As BBj Program**, or press F5: the program runs as
 Run As BBj Program runs it, with breakpoints, stepping, variables, watch and hover. DWC and BUI apps
-are debugged through a `launch.json` configuration. It needs a BBj with the DAP debugger (the
-`bbjds` module) and `com.basis.debugServer.addr=127.0.0.1\:4711\:true` in `cfg/BBj.properties`, then a
-BBjServices restart. See [Debugging](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/debugging).
+are debugged through a `launch.json` configuration. It needs BBj 27.00 or later, installed with the
+installer feature **BBj Language/Debug Servers** (under Development Environment, not ticked by default),
+and `com.basis.debugServer.addr=127.0.0.1\:4711\:true` in `cfg/BBj.properties`, then a BBjServices restart. See [Debugging](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/debugging).
 
 ## Installation Requirements
 
 * BBj 25.00 and up
 * BBjServices has to run locally (for now)
-* Debugging: a BBj with the DAP debugger, and `com.basis.debugServer.addr` set in `cfg/BBj.properties`
+* Debugging: BBj 27.00 or later with the installer feature BBj Language/Debug Servers, and `com.basis.debugServer.addr` set in `cfg/BBj.properties`
 
 
 ### Important Information: Upgrading this extension from Pre-25 versions
