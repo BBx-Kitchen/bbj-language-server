@@ -61,6 +61,14 @@ editor, and VS Code shows the call stack and the variables.
 Pause stops at the next statement. A program that waits in one statement (an `INPUT`, a long
 `CALL`) stops when that statement ends.
 
+### Which file Step Into opens
+
+The debugger shows the file BBj actually loaded: the one a `CALL`, `RUN` or `USE` finds through the working directory and the `PREFIX` of the config file. A program found only in the `PREFIX` opens in the editor even when it is outside your workspace.
+
+If your project's built copies (tokenized, or protected with SAVEP) are in the `PREFIX` ahead of its source folders, BBj runs the built copy: Step Into enters it, and breakpoints in the source file never stop, although the editor shows them as set. To debug the source, put the source folders first in the `PREFIX`, or debug with a config file whose `PREFIX` leaves the built copies out (`config` in `launch.json`).
+
+A tokenized program has no source file, and the source of a protected program is never shown.
+
 ## Looking at values
 
 - **Variables view.** The variables of the selected stack frame. Arrays open to show their elements.
