@@ -47,6 +47,14 @@ The Debug tool window's toolbar, or IntelliJ's usual keys (macOS keymap / Window
 
 **Pause** (the || button in the Debug toolbar, or Run > Debugging Actions > Pause Program) stops a running program where it is, for example in an endless loop.
 
+### Which file Step Into opens
+
+The debugger shows the file BBj actually loaded: the one a `CALL`, `RUN` or `USE` finds through the working directory and the `PREFIX` of the config file. A program found only in the `PREFIX` opens in the editor even when it is outside your project.
+
+If your project's built copies (tokenized, or protected with SAVEP) are in the `PREFIX` ahead of its source folders, BBj runs the built copy: Step Into enters it, and breakpoints in the source file never stop, although the editor shows them as set. To debug the source, put the source folders first in the `PREFIX`, or debug with a config file whose `PREFIX` leaves the built copies out (the **config.bbx** field of the BBj Debug configuration).
+
+A tokenized program has no source file, and the source of a protected program is never shown.
+
 ## Looking at values
 
 - **Threads & Variables.** The variables of the selected frame. Arrays, templates and objects open to show their elements and fields. Values that changed since the last stop are shown in blue.
