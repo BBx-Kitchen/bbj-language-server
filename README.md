@@ -56,6 +56,7 @@ for the full walkthrough.
 | Configuration | [VS Code](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/configuration) | [IntelliJ IDEA](https://bbx-kitchen.github.io/bbj-language-server/docs/intellij/configuration) |
 | Commands | [VS Code](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/commands) | [IntelliJ IDEA](https://bbx-kitchen.github.io/bbj-language-server/docs/intellij/commands) |
 | Composers | [VS Code](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/composers) | [IntelliJ IDEA](https://bbx-kitchen.github.io/bbj-language-server/docs/intellij/composers) |
+| Debugging | [VS Code](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/debugging) | [IntelliJ IDEA](https://bbx-kitchen.github.io/bbj-language-server/docs/intellij/debugging) |
 
 ## Features
 
@@ -79,6 +80,11 @@ Code and IntelliJ IDEA.
   statement, and a Refresh Java Classes command in both IDEs.
 - **Run from the editor.** `Alt+G` runs a program as GUI, `Alt+B` as BUI, `Alt+D` as DWC, and
   `Alt+C` compiles it.
+- **Debugging in both IDEs.** Breakpoints, stepping, variables, and watches for BBj programs,
+  through the Debug Adapter Protocol server in BBjServices. This needs BBj 27.00 or later. See the
+  [VS Code](https://bbx-kitchen.github.io/bbj-language-server/docs/vscode/debugging) and
+  [IntelliJ IDEA](https://bbx-kitchen.github.io/bbj-language-server/docs/intellij/debugging)
+  debugging guides.
 - **Visual composers.** MSGBOX, addWindow, addChildWindow, CVS(), and SETOPTS in code, plus the
   SETOPTS line of the active config file, open from a cue above the call, the lightbulb in VS Code
   or Alt+Enter in IntelliJ, or the context menu. See the
@@ -108,7 +114,9 @@ Take the full tour:
 
 - BBj 25.00 or higher, with BBjServices running locally
 - Java 17 or higher
-- For debugging in VS Code: a BBj with the DAP debugger (`bbjds`) and `com.basis.debugServer.addr` set
+- For debugging, in VS Code or IntelliJ IDEA: BBj 27.00 or higher, installed with the installer
+  feature **BBj Language/Debug Servers** (under Development Environment, not ticked by default),
+  and `com.basis.debugServer.addr=127.0.0.1:4711:true` in `cfg/BBj.properties`
 - BBj 26.03 or higher for live compiler diagnostics (an earlier BBj keeps the save-time compiler
   check)
 - Visual Studio Code 1.101.0 or higher
