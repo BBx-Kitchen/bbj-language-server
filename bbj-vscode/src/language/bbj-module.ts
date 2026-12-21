@@ -120,7 +120,7 @@ export const BBjModule: Module<BBjServices, PartialLangiumServices & BBjAddedSer
         HoverProvider: (services) => new BBjHoverProvider(services),
         CompletionProvider: (services) => new BBjCompletionProvider(services),
         SemanticTokenProvider: (services) => new BBjSemanticTokenProvider(services),
-        SignatureHelp: () => new BBjSignatureHelpProvider(),
+        SignatureHelp: (services) => new BBjSignatureHelpProvider(services),
         InlayHintProvider: (services) => new BBjInlayHintProvider(services),
         CodeActionProvider: (services) => new BBjCodeActionProvider(services),
         CodeLensProvider: () => new BBjComposerCodeLensProvider(),

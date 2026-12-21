@@ -10,8 +10,9 @@ import { AstNode, JSDocComment, JSDocDocumentationProvider, JSDocParagraph, JSDo
  *
  * @param doc        the parsed comment
  * @param renderLink resolves `{@link X}` to a markdown link; `undefined` falls back to Langium's default
+ * @param omitParameters leave out the Parameters section (signature help shows each parameter's text itself)
  */
-export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOptions['renderLink']): string {
+export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOptions['renderLink'], omitParameters = false): string {
     // An unresolved `{@link X label}` shows its label (Langium's default shows only X);
     // a URL stays a link.
     const link = (target: string, display: string) => renderLink?.(target, display)
@@ -77,7 +78,7 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
         sections.push(`**Deprecated** ${deprecated.join(' ')}`.trimEnd());
     }
     sections.push(...summary);
-    if (params.length > 0) {
+    if (params.length > 0 && !omitParameters) {
         sections.push(`**Parameters**\n${params.join('\n')}`);
     }
     if (returns.length > 0) {
@@ -100,6 +101,27 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
     }
     sections.push(...others);
     return sections.join('\n\n');
+}
+
+/**
+ * Each `@param` text by parameter name, lower case (BBj names are case-insensitive).
+ *
+ * @param doc        the parsed comment
+ * @param renderLink as for {@link renderDocComment}
+ */
+export function docCommentParameters(doc: JSDocComment, renderLink?: JSDocRenderOptions['renderLink']): Map<string, string> {
+    const options: JSDocRenderOptions = {
+        renderLink: (target, display) => renderLink?.(target, display) ?? display,
+        renderTag: (tag) => tag.inline ? renderInlineTag(tag) : undefined
+    };
+    const result = new Map<string, string>();
+    for (const tag of doc.getTags('param')) {
+        const match = /^(\S+)\s*([\s\S]*)$/.exec(oneLine(tag.content.toMarkdown(options)));
+        if (match && !result.has(match[1].toLowerCase())) {
+            result.set(match[1].toLowerCase(), match[2]);
+        }
+    }
+    return result;
 }
 
 function isBlockTag(element: JSDocParagraph | JSDocTag): element is JSDocTag {
@@ -162,5 +184,22 @@ export class BBjDocumentationProvider extends JSDocDocumentationProvider {
             return renderDocComment(parseJSDoc(comment), (link, display) => this.documentationLinkRenderer(node, link, display));
         }
         return undefined;
+    }
+
+    /**
+     * Documentation for signature help: the comment without its Parameters section, and each
+     * `@param` text by lower-case parameter name. `undefined` when the node has no doc comment.
+     */
+    getSignatureDocumentation(node: AstNode): { documentation: string, parameters: Map<string, string> } | undefined {
+        const comment = this.commentProvider.getComment(node);
+        if (!comment || !isJSDoc(comment)) {
+            return undefined;
+        }
+        const doc = parseJSDoc(comment);
+        const renderLink = (link: string, display: string) => this.documentationLinkRenderer(node, link, display);
+        return {
+            documentation: renderDocComment(doc, renderLink, true),
+            parameters: docCommentParameters(doc, renderLink)
+        };
     }
 }
