@@ -14,6 +14,7 @@ import { detectSetOptsShape, setoptsHoverMarkdown, setoptsHoverTarget } from "./
 import { findRunCallTargetAtLeaf, resolveRunCallPath, runCallHoverMarkdown, type RunCallResolutionContext } from "./run-call-target.js";
 import type { BBjWorkspaceManager } from "./bbj-ws-manager.js";
 import { readSimpleName } from "./utils.js";
+import { variableHover } from "./bbj-variable-hover.js";
 
 export class BBjHoverProvider extends AstNodeHoverProvider {
     protected readonly documentationProvider: DocumentationProvider;
@@ -151,7 +152,11 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
                 escapeJavadocMarkdown(javaDoc?.javadoc ?? '')
             );
         }
-        return header ? this.createMarkdownContent(header) : undefined;
+        if (header) {
+            return this.createMarkdownContent(header);
+        }
+        const variable = variableHover(node, this.typeInferer);
+        return variable ? this.createMarkdownContent(variable.header, variable.body) : undefined;
     }
 
     /**

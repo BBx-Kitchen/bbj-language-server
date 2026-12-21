@@ -234,6 +234,56 @@ PRINT c!.add(1)
         expect(value).toMatch(/\*\*See\*\*\n- \[Other\]\(file:[^)]*\) the other class/);
         expect(value).toContain('**Author** Kevin');
     });
+
+    // Editor documentation item 1: hovering a variable shows its type: the declared type
+    // (DECLARE, method parameter), the inferred type of an object assignment, else what the
+    // name's suffix says ($ string, % integer, ! object, none numeric).
+    test('hovering a variable shows its type', async () => {
+        const document = await parse(`
+x$ = "a"
+n = 1
+i% = 2
+o! = new java.util.HashMap()
+u! = o!
+declare java.util.List l!
+declare BBjString s!
+dim a$[3]
+dim t$:"name:c(10)"
+def fnadd(p, q) = p + q
+enter e$, e
+PRINT x$, n, i%, o!, u!, l!, s!, a$[1], t.name$, fnadd(1,2), e$, e
+class public C
+    method public void m(BBjNumber p_a, java.lang.String p_s!)
+        loc$ = "z"
+        PRINT p_a, p_s!, loc$
+    methodend
+classend
+        `);
+        const text = document.textDocument.getText();
+        const hoverAt = async (after: string, name: string) => {
+            const offset = text.indexOf(name, text.lastIndexOf(after));
+            const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+                textDocument: { uri: document.uri.toString() },
+                position: document.textDocument.positionAt(offset)
+            });
+            return (hover?.contents as { value: string } | undefined)?.value;
+        };
+
+        expect(await hoverAt('PRINT x$', 'x$')).toBe('__string x$__\n\n');
+        expect(await hoverAt('x$, n,', 'n,')).toBe('__numeric n__\n\n');
+        expect(await hoverAt('n, i%', 'i%')).toBe('__integer i%__\n\n');
+        expect(await hoverAt('i%, o!', 'o!')).toBe('__java.util.HashMap o!__\n\n');
+        expect(await hoverAt('o!, u!', 'u!')).toBe('__java.util.HashMap u!__\n\n');
+        expect(await hoverAt('u!, l!', 'l!')).toBe('__java.util.List l!__\n\n');
+        expect(await hoverAt('l!, s!', 's!')).toBe('__BBjString s!__\n\n');
+        expect(await hoverAt('s!, a$[1]', 'a$')).toBe('__string a$__\n\n`DIM a$[3]`');
+        expect(await hoverAt('a$[1], t.', 't.')).toBe('__string t$__\n\n`DIM t$:"name:c(10)"`');
+        expect(await hoverAt('t.name$, fnadd', 'fnadd')).toBe('__DEF fnadd(p, q)__\n\n');
+        expect(await hoverAt('fnadd(1,2), e$', 'e$')).toBe('__string e$__\n\n_ENTER argument_');
+        expect(await hoverAt('PRINT p_a', 'p_a')).toBe('__BBjNumber p_a__\n\n_parameter of C.m_');
+        expect(await hoverAt('p_a, p_s!', 'p_s!')).toBe('__String p_s!__\n\n_parameter of C.m_');
+        expect(await hoverAt('p_s!, loc$', 'loc$')).toBe('__string loc$__\n\n');
+    });
 });
 
 /**
