@@ -16,6 +16,7 @@ import {
 import { LangiumSharedServices, LangiumServices, PartialLangiumServices, createDefaultSharedModule, createDefaultModule, DefaultSharedModuleContext, NormalizedTextDocuments } from 'langium/lsp';
 import { BBjCodeActionProvider } from './bbj-code-action-provider.js';
 import { BBjCommentProvider } from './bbj-comment-provider.js';
+import { BBjDocumentationProvider } from './bbj-doc-comment.js';
 import { BBjServiceRegistry } from './bbj-service-registry.js';
 import { BBjCompletionProvider } from './bbj-completion-provider.js';
 import { BBjDefinitionProvider } from './bbj-definition-provider.js';
@@ -110,7 +111,8 @@ export const BBjModule: Module<BBjServices, PartialLangiumServices & BBjAddedSer
         BBjDenumService: (services) => new BBjDenumService(services),
     },
     documentation: {
-        CommentProvider: () => new BBjCommentProvider()
+        CommentProvider: () => new BBjCommentProvider(),
+        DocumentationProvider: (services) => new BBjDocumentationProvider(services)
     },
     lsp: {
         DocumentSymbolProvider: (services) => new BBjDocumentSymbolProvider(services),

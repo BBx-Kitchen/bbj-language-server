@@ -157,6 +157,83 @@ PRINT d!.x.y
 
         typeInfererSpy.mockRestore();
     });
+
+    // Editor documentation item 2: a Javadoc-style comment renders as a summary followed by
+    // Parameters, Returns and Throws sections, not Langium's generic `*@param* — p_a ...` lines.
+    test('hovering a documented BBj method renders @param, @return and @throws as sections', async () => {
+        const document = await parse(`
+class public Calc
+    REM /**
+    REM  * Adds two numbers.
+    REM  * The result is not rounded.
+    REM  * @param p_a the first number
+    REM  * @param p_b the second number
+    REM  * @return the sum of {@code p_a} and p_b
+    REM  * @throws !ERROR=26 when an argument is not numeric
+    REM  * @deprecated use addAll instead
+    REM  * @since 27.00
+    REM  */
+    method public BBjNumber add(BBjNumber p_a, BBjNumber p_b)
+        methodret p_a + p_b
+    methodend
+classend
+
+declare Calc c!
+PRINT c!.add(1, 2)
+        `, { validation: true });
+        expect(document.parseResult.lexerErrors).toHaveLength(0);
+        expect(document.parseResult.parserErrors).toHaveLength(0);
+
+        const position = positionOf(document, 'c!.add(1');
+        const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: { line: position.line, character: position.character + 'c!.'.length }
+        });
+        const value = (hover!.contents as { value: string }).value;
+
+        expect(value).toContain('**Deprecated** use addAll instead');
+        expect(value).toContain('Adds two numbers.\nThe result is not rounded.');
+        expect(value).toContain('**Parameters**\n- `p_a` — the first number\n- `p_b` — the second number');
+        expect(value).toContain('**Returns** the sum of `p_a` and p_b');
+        expect(value).toContain('**Throws**\n- `!ERROR=26` — when an argument is not numeric');
+        expect(value).toContain('**Since** 27.00');
+        expect(value).not.toContain('*@param*');
+        // Deprecated first, then the summary, then the sections in Javadoc order.
+        expect(value.indexOf('**Deprecated**')).toBeLessThan(value.indexOf('Adds two numbers.'));
+        expect(value.indexOf('Adds two numbers.')).toBeLessThan(value.indexOf('**Parameters**'));
+        expect(value.indexOf('**Parameters**')).toBeLessThan(value.indexOf('**Returns**'));
+        expect(value.indexOf('**Returns**')).toBeLessThan(value.indexOf('**Throws**'));
+    });
+
+    test('doc comment links resolve to the definition; an unresolved link shows its label', async () => {
+        const document = await parse(`
+class public Other
+classend
+class public Calc
+    REM /**
+    REM  * See {@link Other} and {@link Nowhere the void}.
+    REM  * @see Other the other class
+    REM  * @author Kevin
+    REM  */
+    method public BBjNumber add(BBjNumber p_a)
+        methodret p_a
+    methodend
+classend
+
+declare Calc c!
+PRINT c!.add(1)
+        `, { validation: true });
+        const position = positionOf(document, 'c!.add(1');
+        const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: { line: position.line, character: position.character + 'c!.'.length }
+        });
+        const value = (hover!.contents as { value: string }).value;
+
+        expect(value).toMatch(/See \[Other\]\(file:[^)]*#L2%2C14\) and the void\./);
+        expect(value).toMatch(/\*\*See\*\*\n- \[Other\]\(file:[^)]*\) the other class/);
+        expect(value).toContain('**Author** Kevin');
+    });
 });
 
 /**
