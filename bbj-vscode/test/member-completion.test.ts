@@ -55,6 +55,8 @@ x = list!.
             expect(labels).toContain('lineAmount(qty)');
             expect(labels).toContain('setDiscount(percent)');
             expect(labels).toContain('Discount');
+            // `obj!.class` is valid BBj (bbjcpl -t accepts it on a BBj object; JavaTypeBase.getDeclaration).
+            expect(labels).toContain('class');
             expect(labels).not.toContain('this!');
             expect(labels).not.toContain('super!');
             expect(labels).not.toContain('PriceList()');
