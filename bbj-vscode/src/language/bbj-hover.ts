@@ -151,7 +151,9 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
             // The javadoc body keeps its one trailing BASIS documentation link clickable, and
             // the signature is escaped in full.
             return this.createMarkdownContent(
-                javaDoc?.signature !== undefined ? escapeMarkdown(javaDoc.signature) : undefined,
+                // java-interop's precomputed node.docu signature qualifies every type: shorten
+                // it like the headers built here (#774).
+                javaDoc?.signature !== undefined ? escapeMarkdown(javaTypeAdjust(javaDoc.signature)) : undefined,
                 escapeJavadocMarkdown(javaDoc?.javadoc ?? '')
             );
         }

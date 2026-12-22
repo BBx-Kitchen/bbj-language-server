@@ -196,6 +196,29 @@ describe('Java hover documentation is escaped at the render boundary (issue #524
         expect(put!.docu!.signature).toBe(rawSignature);
     });
 
+    // #774: java-interop's precomputed signature qualifies every type
+    // (`com.basis.startup.type.BBjNumber p_x`); hover shows them without the package.
+    test('a precomputed Java signature shows its types without the package, the stored docu unchanged', async () => {
+        const put = services.BBj.java.JavaInteropService.getResolvedClass('java.util.HashMap')!.methods.find(m => m.name === 'put')!;
+        const originalDocu = put.docu;
+        const rawSignature = 'com.basis.bbj.proxies.sysgui.BBjTopLevelWindow HashMap.put(com.basis.startup.type.BBjNumber p_x, java.util.List<java.lang.String> p_l)';
+        put.docu = { $type: 'DocumentationInfo', $container: put, javadoc: 'Puts.', signature: rawSignature } as DocumentationInfo;
+        try {
+            const document = await parse('declare java.util.HashMap h!\nh!.put()\n');
+            const position = positionOf(document, 'h!.put()');
+            const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+                textDocument: { uri: document.uri.toString() },
+                position: { line: position.line, character: position.character + 'h!.'.length }
+            });
+            const value = (hover!.contents as { value: string }).value.replace(/\\/g, '');
+            expect(value).toContain('BBjTopLevelWindow HashMap.put(BBjNumber p_x, List<String> p_l)');
+            expect(value).not.toContain('com.basis');
+            expect(put.docu!.signature).toBe(rawSignature);
+        } finally {
+            put.docu = originalDocu;
+        }
+    });
+
     test('the trailing BASIS Docs link in a Java method javadoc stays a clickable link in hover, while other link syntax stays escaped', async () => {
         const javaInterop = services.BBj.java.JavaInteropService;
         const hashMap = javaInterop.getResolvedClass('java.util.HashMap');
