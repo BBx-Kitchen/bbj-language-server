@@ -17,7 +17,7 @@ import {
 } from './generated/ast.js';
 import { InteropTransportError, isInteropTransportFailure } from './java-interop-connection.js';
 import type { ResolutionLock } from './java-interop-lock.js';
-import { isClassDoc, MethodDoc, NamedDoc } from './java-javadoc.js';
+import { isClassDoc, NamedDoc, selectMethodDoc } from './java-javadoc.js';
 import { isUsableJavaClassName, MAX_JAVADOC_LENGTH, MAX_JAVA_IDENTIFIER_LENGTH, sanitizeJavaClassDto, truncateText } from './java-peer-guard.js';
 import { logger } from './logger.js';
 import { assertType } from './utils.js';
@@ -823,41 +823,6 @@ export class JavaResolutionCache {
         // Clear java.lang.Object cache
         this.javaLangObjectCache = undefined;
     }
-}
-
-/**
- * Picks the javadoc entry describing `method` among the doc entries sharing its name
- * and arity (#478/#481). A single candidate is an unambiguous match. Several
- * candidates — same-arity overloads like addWindow(p_context, p_title) vs
- * addWindow(p_title, p_flags) — are told apart by the declared parameter types
- * (emitted by genjdoc.bbj since #481). Without types the assignment would be a
- * guess, and a wrong parameter name or doc text is worse than none: no entry is
- * used, which also suppresses the parameter-name inlay hints for that method.
- */
-function selectMethodDoc(docs: MethodDoc[], method: JavaMethod): MethodDoc | undefined {
-    if (docs.length <= 1) {
-        return docs[0];
-    }
-    return docs.find(doc =>
-        doc.params.every(p => p.type)
-        && doc.params.every((p, i) => erasedSimpleName(p.type!) === erasedSimpleName(method.parameters[i].type)));
-}
-
-/**
- * Reduces a type name to its erased simple name for comparison. The javadoc side
- * carries the source text ("BBjString", "List<String>", "int[]", varargs "String...");
- * the reflected side the canonical name from Class.getCanonicalName() (arrays already
- * reduced to their component type by the interop service's getProperTypeName).
- */
-function erasedSimpleName(type: string): string {
-    let name = type.trim();
-    const generic = name.indexOf('<');
-    if (generic >= 0) {
-        name = name.substring(0, generic);
-    }
-    name = name.replace(/(\.\.\.|\[\])+$/, '');
-    const dot = name.lastIndexOf('.');
-    return dot >= 0 ? name.substring(dot + 1) : name;
 }
 
 /** Extracts package name from fully qualified class name

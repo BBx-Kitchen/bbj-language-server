@@ -7,7 +7,7 @@
 import { EmptyFileSystemProvider, FileSystemNode, FileSystemProvider } from "langium";
 import { CancellationToken } from "vscode-jsonrpc";
 import { URI } from "vscode-uri";
-import { Documented, JavaClass, NamedElement, isJavaClass, isJavaMember } from "./generated/ast.js";
+import { Documented, JavaClass, JavaMethod, NamedElement, isJavaClass, isJavaMember } from "./generated/ast.js";
 import { logger } from "./logger.js";
 import { readSimpleName } from "./utils.js";
 
@@ -105,9 +105,16 @@ export class JavadocProvider {
                         return classDoc;
                     case 'JavaField':
                         return classDoc.fields.find(c => c.name === node.name);
-                    case 'JavaMethod':/* TODO check method overloading */
-                        return classDoc.methods.find(c => c.name === node.name);
-                    // TODO handle constructors
+                    case 'JavaMethod': {
+                        // Overloads share a name: the entry is chosen by arity and declared
+                        // types, as for the parameter names (#478/#481); none when ambiguous.
+                        const method = node as JavaMethod;
+                        const parameters = method.parameters ?? [];
+                        return selectMethodDoc(classDoc.methods.filter(m =>
+                            m.name === node.name && (m.params ?? []).length === parameters.length), method);
+                    }
+                    // Constructors: not looked up. BBj's installed javadoc files describe one
+                    // constructor in all (checked 2026-12-21), and hover never targets one.
                 }
             }
         }
@@ -210,4 +217,39 @@ export function isMethodDoc(item: NamedDoc | undefined): item is MethodDoc {
 
 export function isClassDoc(item: NamedDoc | undefined): item is ClassDoc {
     return item !== undefined && (item as { methods?: unknown }).methods !== undefined && (item as { fields?: unknown }).fields !== undefined;
+}
+
+/**
+ * Picks the javadoc entry describing `method` among the doc entries sharing its name
+ * and arity (#478/#481). A single candidate is an unambiguous match. Several
+ * candidates — same-arity overloads like addWindow(p_context, p_title) vs
+ * addWindow(p_title, p_flags) — are told apart by the declared parameter types
+ * (emitted by genjdoc.bbj since #481). Without types the assignment would be a
+ * guess, and a wrong parameter name or doc text is worse than none: no entry is
+ * used, which also suppresses the parameter-name inlay hints for that method.
+ */
+export function selectMethodDoc(docs: MethodDoc[], method: JavaMethod): MethodDoc | undefined {
+    if (docs.length <= 1) {
+        return docs[0];
+    }
+    return docs.find(doc =>
+        doc.params.every(p => p.type)
+        && doc.params.every((p, i) => erasedSimpleName(p.type!) === erasedSimpleName(method.parameters[i].type)));
+}
+
+/**
+ * Reduces a type name to its erased simple name for comparison. The javadoc side
+ * carries the source text ("BBjString", "List<String>", "int[]", varargs "String...");
+ * the reflected side the canonical name from Class.getCanonicalName() (arrays already
+ * reduced to their component type by the interop service's getProperTypeName).
+ */
+function erasedSimpleName(type: string): string {
+    let name = type.trim();
+    const generic = name.indexOf('<');
+    if (generic >= 0) {
+        name = name.substring(0, generic);
+    }
+    name = name.replace(/(\.\.\.|\[\])+$/, '');
+    const dot = name.lastIndexOf('.');
+    return dot >= 0 ? name.substring(dot + 1) : name;
 }

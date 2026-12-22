@@ -343,6 +343,41 @@ describe('LSP Feature Verification Tests', async () => {
             expect(help!.activeParameter).toBe(1);
         });
 
+        // Editor documentation item 4: a documented BBj method's signature help shows the
+        // comment (summary, Returns, ...) instead of repeating the signature, and each
+        // parameter its @param text.
+        test('provideSignatureHelp shows the doc comment and each parameter\'s @param text', async () => {
+            const document = await parse(`
+                class public Calc
+                    REM /**
+                    REM  * Adds two numbers.
+                    REM  * @param a the first number
+                    REM  * @param B the second number
+                    REM  * @return the sum
+                    REM  */
+                    method public int add(BBjNumber a, BBjNumber b)
+                        methodret a + b
+                    methodend
+                    method public void run()
+                        LET r = #add(1, 2)
+                    methodend
+                classend
+            `, { validation: true });
+            expectNoErrors(document);
+
+            const help = await signatureHelpProvider.provideSignatureHelp(document, {
+                textDocument: { uri: document.uri.toString() },
+                position: positionOf(document, '2)')
+            });
+
+            const signature = help!.signatures[0];
+            expect(signature.label).toBe('add(BBjNumber a, BBjNumber b)');
+            expect((signature.documentation as { value: string }).value).toBe('Adds two numbers.\n\n**Returns** the sum');
+            expect(signature.parameters?.map(p => (p.documentation as { value: string } | undefined)?.value))
+                .toEqual(['the first number', 'the second number']);
+            expect(help!.activeParameter).toBe(1);
+        });
+
         test('provideSignatureHelp reports activeParameter 0 with the cursor in the first argument', async () => {
             const document = await parse(`
                 class public Calc

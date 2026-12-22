@@ -1,9 +1,9 @@
-import { AstNode, CstNode, DocumentationProvider, isJSDoc, LangiumDocument, parseJSDoc } from "langium";
+import { AstNode, AstUtils, CstNode, DocumentationProvider, isJSDoc, LangiumDocument, parseJSDoc } from "langium";
 import { findLeafNodeAtOffset } from "./bbj-validator.js";
 import { AstNodeHoverProvider } from "langium/lsp";
 import { Hover, HoverParams } from "vscode-languageserver";
 import { getFQNFullname, MethodData, toMethodData } from "./bbj-nodedescription-provider.js";
-import { ClassMember, JavaMethod, isBBjClassMember, isBbjClass, isClass, isDocumented, isFieldDecl, isJavaClass, isJavaField, isJavaMethod, isLibEventType, isLibMember, isMemberCall, isMethodDecl, isNamedElement } from "./generated/ast.js";
+import { ClassMember, JavaMethod, isBBjClassMember, isBbjClass, isClass, isDocumented, isFieldDecl, isJavaClass, isJavaField, isJavaMethod, isLibEventType, isLibMember, isMemberCall, isMethodCall, isMethodDecl, isNamedElement } from "./generated/ast.js";
 import { JavadocProvider, MethodDoc, isMethodDoc } from "./java-javadoc.js";
 import { CommentProvider } from "langium";
 import { TypeInferer } from "./bbj-type-inferer.js";
@@ -13,7 +13,9 @@ import { logger } from './logger.js';
 import { detectSetOptsShape, setoptsHoverMarkdown, setoptsHoverTarget } from "./setopts-code-scanner.js";
 import { findRunCallTargetAtLeaf, resolveRunCallPath, runCallHoverMarkdown, type RunCallResolutionContext } from "./run-call-target.js";
 import type { BBjWorkspaceManager } from "./bbj-ws-manager.js";
-import { readSimpleName } from "./utils.js";
+import { getFunctionReference, readSimpleName } from "./utils.js";
+import { argumentTypeOf, bestOverloadCandidates, overloadCandidates } from "./bbj-overload-selector.js";
+import { variableHover } from "./bbj-variable-hover.js";
 
 export class BBjHoverProvider extends AstNodeHoverProvider {
     protected readonly documentationProvider: DocumentationProvider;
@@ -85,7 +87,8 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
         return undefined;
     }
 
-    protected override async getAstNodeHoverContent(node: AstNode): Promise<string | undefined> {
+    protected override async getAstNodeHoverContent(linked: AstNode): Promise<string | undefined> {
+        const node = this.selectOverload(linked);
         const header = documentationHeader(node)
 
         // Check if this is an inherited field or method
@@ -151,7 +154,45 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
                 escapeJavadocMarkdown(javaDoc?.javadoc ?? '')
             );
         }
-        return header ? this.createMarkdownContent(header) : undefined;
+        if (header && (isLibMember(node) || isLibEventType(node))) {
+            // A built-in's documentation is its whole doc text (signature in a code span,
+            // then paragraphs): wrapped in __...__ it showed the underscores literally.
+            return header;
+        }
+        if (header) {
+            return this.createMarkdownContent(header);
+        }
+        const variable = variableHover(node, this.typeInferer);
+        return variable ? this.createMarkdownContent(variable.header, variable.body) : undefined;
+    }
+
+    /**
+     * The overload a call's arguments select (#556), instead of the linker's pick, which is
+     * the first declaration with the hovered name. Unchanged when the hovered name is not the
+     * callee of a call, the method is not overloaded, or the arguments do not decide.
+     */
+    protected selectOverload(linked: AstNode): AstNode {
+        if (!(isJavaMethod(linked) || isMethodDecl(linked)) || !this.referenceCstNode) {
+            return linked;
+        }
+        const offset = this.referenceCstNode.offset;
+        const call = AstUtils.getContainerOfType(this.referenceCstNode.astNode, isMethodCall);
+        const callee = call ? getFunctionReference(call)?.$refNode : undefined;
+        if (!call || !callee || offset < callee.offset || offset >= callee.end) {
+            return linked;
+        }
+        const candidates = overloadCandidates(linked);
+        if (candidates.length < 2) {
+            return linked;
+        }
+        try {
+            const argTypes = call.args.map(arg => arg.expression ? argumentTypeOf(arg.expression, this.typeInferer) : undefined);
+            const winners = bestOverloadCandidates(candidates, argTypes);
+            return winners.length === 1 ? winners[0].node : linked;
+        } catch (e) {
+            logger.debug(() => `Overload selection for hover failed: ${String(e)}`);
+            return linked;
+        }
     }
 
     /**

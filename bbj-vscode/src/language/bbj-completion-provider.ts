@@ -1,5 +1,5 @@
-import { AstNodeDescription, AstUtils, GrammarAST, MaybePromise, ReferenceInfo, UriUtils } from "langium";
-import type { FileSystemProvider, LangiumDocument, LangiumDocumentFactory } from "langium";
+import { AstNode, AstNodeDescription, AstUtils, GrammarAST, MaybePromise, ReferenceInfo, UriUtils } from "langium";
+import type { AstNodeLocator, FileSystemProvider, LangiumDocument, LangiumDocumentFactory, LangiumDocuments } from "langium";
 import { CompletionAcceptor, CompletionContext, CompletionValueItem, DefaultCompletionProvider, NextFeature } from "langium/lsp";
 import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemTag, CompletionList, CompletionParams, TextEdit } from "vscode-languageserver";
 import { URI } from "vscode-uri";
@@ -15,6 +15,8 @@ import { BBjWorkspaceManager } from "./bbj-ws-manager.js";
 import { useInsertPosition } from "./bbj-use-insert.js";
 import { programPathBaseDirectories } from "./program-path-resolution.js";
 import { logger } from "./logger.js";
+import { suffixType, variableHover } from "./bbj-variable-hover.js";
+import type { TypeInferer } from "./bbj-type-inferer.js";
 
 
 /**
@@ -48,6 +50,10 @@ const AUTO_IMPORT_PREFIX_CACHE_TTL_MS = 2000;
 const completionRequestToken = new AsyncLocalStorage<CancellationToken | undefined>();
 
 export class BBjCompletionProvider extends DefaultCompletionProvider {
+
+    protected readonly typeInferer: TypeInferer;
+    protected readonly langiumDocuments: LangiumDocuments;
+    protected readonly astNodeLocator: AstNodeLocator;
 
     /** Minimum typed prefix before offering (potentially many) auto-import class suggestions. */
     protected static readonly AUTO_IMPORT_MIN_PREFIX = 2;
@@ -92,6 +98,9 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
 
     constructor(services: BBjServices) {
         super(services);
+        this.typeInferer = services.types.Inferer;
+        this.langiumDocuments = services.shared.workspace.LangiumDocuments;
+        this.astNodeLocator = services.workspace.AstNodeLocator;
         this.documentFactory = services.shared.workspace.LangiumDocumentFactory;
         this.javaInterop = services.java.JavaInteropService;
         this.fileSystemProvider = services.shared.workspace.FileSystemProvider;
@@ -845,7 +854,40 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         } else if (nodeDescription.type === LibEventType.$type && 'docu' in nodeDescription && typeof nodeDescription.docu === "string") {
             superImpl.detail = nodeDescription.docu;
         }
+        if (superImpl.detail === nodeDescription.type) {
+            // Langium's default detail is the internal AST type name ("FieldDecl", "BbjClass").
+            superImpl.detail = this.declarationDetail(nodeDescription);
+        }
         return superImpl;
+    }
+
+    /**
+     * The declaration as one line for a completion item's detail: `BBjNumber total`,
+     * `class Calc`, `string name$`. Variables found by assignment, ENTER or READ have a
+     * synthetic description without a node: it is located through its path.
+     */
+    protected declarationDetail(nodeDescription: AstNodeDescription): string | undefined {
+        if (nodeDescription.type === LibSymbolicLabelDecl.$type) {
+            return 'symbolic label';
+        }
+        let node: AstNode | undefined;
+        try {
+            node = nodeDescription.node ?? this.locateNode(nodeDescription);
+            if (node) {
+                const detail = documentationHeader(node) ?? variableHover(node, this.typeInferer)?.header;
+                if (detail) {
+                    return detail;
+                }
+            }
+        } catch (e) {
+            logger.debug(() => `Completion detail for ${nodeDescription.name} failed: ${String(e)}`);
+        }
+        return nodeDescription.type === FieldDecl.$type ? `${suffixType(nodeDescription.name)} ${nodeDescription.name}` : undefined;
+    }
+
+    protected locateNode(nodeDescription: AstNodeDescription): AstNode | undefined {
+        const root = this.langiumDocuments.getDocument(nodeDescription.documentUri)?.parseResult?.value;
+        return root ? this.astNodeLocator.getAstNode(root, nodeDescription.path) : undefined;
     }
 
     protected override completionForKeyword(context: CompletionContext, keyword: GrammarAST.Keyword, acceptor: CompletionAcceptor): MaybePromise<void> {

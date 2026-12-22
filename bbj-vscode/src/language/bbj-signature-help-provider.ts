@@ -1,12 +1,22 @@
 import { AstNode, MaybePromise } from "langium";
+import type { BBjServices } from "./bbj-module.js";
+import { BBjDocumentationProvider } from "./bbj-doc-comment.js";
 import { AbstractSignatureHelpProvider } from "langium/lsp";
 import { SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, CancellationToken } from "vscode-languageserver";
 import { methodSignature } from "./bbj-hover.js";
 import { isFunctionNodeDescription, type FunctionNodeDescription } from "./bbj-nodedescription-provider.js";
-import { isMethodCall, MethodCall } from "./generated/ast.js";
+import { isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
 import { getFunctionReference } from "./utils.js";
 
 export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
+
+    protected readonly documentationProvider: BBjDocumentationProvider | undefined;
+
+    constructor(services?: BBjServices) {
+        super();
+        const provider = services?.documentation.DocumentationProvider;
+        this.documentationProvider = provider instanceof BBjDocumentationProvider ? provider : undefined;
+    }
 
     override get signatureHelpOptions(): SignatureHelpOptions {
         return {
@@ -38,7 +48,7 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         const activeParameter = this.getActiveParameter(callNode, element);
 
         // Create signature information
-        const signature = this.createSignatureInformation(functionDescription);
+        const signature = this.createSignatureInformation(functionDescription, this.signatureDocumentation(functionRef.ref));
 
         return {
             signatures: [signature],
@@ -89,23 +99,43 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         return Math.min(paramIndex, args.length - 1);
     }
 
-    protected createSignatureInformation(functionDescription: FunctionNodeDescription): SignatureInformation {
+    /** The doc comment of a called BBj method, if it has one. */
+    protected signatureDocumentation(target: AstNode | undefined): { documentation: string, parameters: Map<string, string> } | undefined {
+        if (!this.documentationProvider || !isMethodDecl(target)) {
+            return undefined;
+        }
+        try {
+            return this.documentationProvider.getSignatureDocumentation(target);
+        } catch {
+            // Langium's JSDoc parser can throw on malformed comments; fall back to the signature.
+            return undefined;
+        }
+    }
+
+    protected createSignatureInformation(functionDescription: FunctionNodeDescription,
+        docComment?: { documentation: string, parameters: Map<string, string> }): SignatureInformation {
         const signature = methodSignature(functionDescription, type => this.toSimpleName(type));
         const label = `${functionDescription.name}(${functionDescription.parameters.map(p => `${this.toSimpleName(p.type)} ${p.realName ?? p.name}${p.optional ? '?' : ''}`).join(', ')})`;
 
         const parameters: ParameterInformation[] = functionDescription.parameters.map(p => ({
             label: `${this.toSimpleName(p.type)} ${p.realName ?? p.name}${p.optional ? '?' : ''}`,
-            documentation: undefined
+            documentation: this.parameterDocumentation(docComment, p.realName ?? p.name)
         }));
 
         return {
             label: label,
+            // With a doc comment, show it: VS Code and IntelliJ already show the label above.
             documentation: {
                 kind: 'markdown',
-                value: `\`\`\`bbj\n${signature}\n\`\`\``
+                value: docComment?.documentation || `\`\`\`bbj\n${signature}\n\`\`\``
             },
             parameters: parameters
         };
+    }
+
+    protected parameterDocumentation(docComment: { parameters: Map<string, string> } | undefined, name: string): ParameterInformation['documentation'] {
+        const text = docComment?.parameters.get(name.toLowerCase());
+        return text ? { kind: 'markdown', value: text } : undefined;
     }
 
     protected toSimpleName(type: string): string {
