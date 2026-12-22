@@ -291,9 +291,14 @@ export function documentationHeader(node: AstNode): string | undefined {
     return undefined;
 }
 
-function javaTypeAdjust(typeFqn: string | undefined): string {
+/**
+ * A type for a hover header without its package: `com.basis.startup.type.BBjNumber` is
+ * `BBjNumber`, `java.util.List<java.lang.String>` is `List<String>`, a nested class keeps its
+ * outer class (`Map.Entry`). The owner class before a member name stays qualified (#774).
+ */
+export function javaTypeAdjust(typeFqn: string | undefined): string {
     // Java type strings come from external data and may be missing on a malformed payload.
-    return (typeFqn ?? '').replace(/^java\.lang\./, '')
+    return (typeFqn ?? '').replace(/\b(?:[a-z_][\w$]*\.)+(?=[A-Z_$])/g, '')
 }
 
 function ownerClass(member: ClassMember): string {

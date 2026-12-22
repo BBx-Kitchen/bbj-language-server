@@ -1,7 +1,7 @@
 import { EmptyFileSystem, LangiumDocument } from 'langium';
 import { parseHelper } from 'langium/test';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
-import { documentationHeader, methodSignature } from '../src/language/bbj-hover.js';
+import { documentationHeader, javaTypeAdjust, methodSignature } from '../src/language/bbj-hover.js';
 import { createBBjTestServices } from './bbj-test-module.js';
 import { JavaMethod, JavaField, Model } from '../src/language/generated/ast.js';
 import { initializeWorkspace } from './test-helper.js';
@@ -30,6 +30,19 @@ describe('hover helpers are robust against malformed Java data', () => {
         const method = { $type: JavaMethod.$type, name: 'size', returnType: 'int', parameters: undefined } as never;
         expect(() => documentationHeader(method)).not.toThrow();
         expect(documentationHeader(method)).toContain('size()');
+    });
+
+    // #774: hover headers showed `com.basis.startup.type.BBjNumber p_x`.
+    test('javaTypeAdjust drops packages, keeps nested and generic types readable', () => {
+        expect(javaTypeAdjust('com.basis.startup.type.BBjNumber')).toBe('BBjNumber');
+        expect(javaTypeAdjust('java.lang.String')).toBe('String');
+        expect(javaTypeAdjust('java.util.List<java.lang.String>')).toBe('List<String>');
+        expect(javaTypeAdjust('java.util.Map.Entry')).toBe('Map.Entry');
+        expect(javaTypeAdjust('int[]')).toBe('int[]');
+        expect(javaTypeAdjust(undefined)).toBe('');
+        const method = { $type: JavaMethod.$type, name: 'addWindow', returnType: 'com.basis.bbj.proxies.sysgui.BBjWindow',
+            parameters: [{ name: 'p_x', type: 'com.basis.startup.type.BBjNumber' }] } as never;
+        expect(documentationHeader(method)).toBe('BBjWindow addWindow(BBjNumber p_x)');
     });
 
     test('documentationHeader tolerates a JavaField with no type', () => {
