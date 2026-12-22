@@ -235,6 +235,24 @@ PRINT c!.add(1)
         expect(value).toContain('**Author** Kevin');
     });
 
+    // Editor documentation item 5: a built-in function's documentation is the hover text
+    // itself; wrapped in __...__ across paragraphs it showed the underscores literally.
+    test('hovering a built-in function shows its documentation without bold markers', async () => {
+        const document = await parse(`
+x$ = STR(1)
+        `);
+        const text = document.textDocument.getText();
+        const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: document.textDocument.positionAt(text.indexOf('STR('))
+        });
+        const value = (hover!.contents as { value: string }).value;
+
+        expect(value.startsWith('`STR(objexpr{:mask}{,ERR:lineref})`')).toBe(true);
+        expect(value).toContain('accepts arguments of any type');
+        expect(value).not.toContain('__');
+    });
+
     // Editor documentation item 1: hovering a variable shows its type: the declared type
     // (DECLARE, method parameter), the inferred type of an object assignment, else what the
     // name's suffix says ($ string, % integer, ! object, none numeric).

@@ -154,6 +154,11 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
                 escapeJavadocMarkdown(javaDoc?.javadoc ?? '')
             );
         }
+        if (header && (isLibMember(node) || isLibEventType(node))) {
+            // A built-in's documentation is its whole doc text (signature in a code span,
+            // then paragraphs): wrapped in __...__ it showed the underscores literally.
+            return header;
+        }
         if (header) {
             return this.createMarkdownContent(header);
         }
