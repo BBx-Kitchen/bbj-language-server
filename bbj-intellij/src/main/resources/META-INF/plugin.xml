@@ -253,6 +253,12 @@
             language="BBj"
             implementationClass="com.basis.bbj.intellij.BbjPairedBraceMatcher"/>
 
+        <!-- LSP textDocument/signatureHelp -> Parameter Info (Cmd+P / Ctrl+P). LSP4IJ registers its
+             handler only for the TEXT and textmate languages, so a custom language must add it. -->
+        <codeInsight.parameterInfo
+            language="BBj"
+            implementationClass="com.redhat.devtools.lsp4ij.features.signatureHelp.LSPParameterInfoHandler"/>
+
         <!-- LSP textDocument/documentSymbol -> Structure View -->
         <lang.psiStructureViewFactory
             language="BBj"
