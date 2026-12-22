@@ -256,9 +256,9 @@ classend
     test('BBj class constructor completion returns items or empty list (no crash)', async () => {
         const text = `
 class public MyWidget
-    method public void create(name$)
+    method public MyWidget(name$)
     methodend
-    method public void create(name$, width)
+    method public MyWidget(name$, width)
     methodend
     method public void doWork()
     methodend
@@ -289,7 +289,7 @@ w! = new MyWidget(<|>)
         // It must use a textEdit that inserts nothing instead.
         const text = `
 class public MyWidget
-    method public void create()
+    method public MyWidget()
     methodend
 classend
 declare MyWidget w!

@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { documentationHeader, methodSignature } from "./bbj-hover.js";
 import { isFunctionNodeDescription, type FunctionNodeDescription, getClass } from "./bbj-nodedescription-provider.js";
 import { BbjClass, ConstructorCall, FieldDecl, isBbjClass, isBBjTypeRef, isConstructorCall, isDocumented, isFieldDecl, isJavaClass, isJavaField, isJavaMethod, isJavaTypeRef, isMethodDecl, isSimpleTypeRef, LibEventType, LibSymbolicLabelDecl, MethodDecl } from "./generated/ast.js";
+import { bbjConstructors } from "./bbj-constructors.js";
 import { findLeafNodeAtOffset } from "./bbj-validator.js";
 import { BBjServices } from "./bbj-module.js";
 import { JavaInteropService } from "./java-interop.js";
@@ -663,18 +664,14 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
                 });
             }
         } else if (isBbjClass(klass)) {
-            // BBj class constructors are MethodDecl named 'create'
-            const createMethods = klass.members.filter(m =>
-                isMethodDecl(m) && m.name.toLowerCase() === 'create'
-            );
-            for (const method of createMethods) {
-                if (!isMethodDecl(method)) continue;
+            // BBj class constructors are the methods named like the class
+            for (const method of bbjConstructors(klass)) {
                 const paramList = method.params.map(p => p.name).join(', ');
                 items.push({
                     label: `${klass.name}(${paramList})`,
                     kind: CompletionItemKind.Constructor,
                     detail: `new ${klass.name}(${paramList})`,
-                    // textEdit (not insertText) so a no-arg `create` inserts nothing rather than
+                    // textEdit (not insertText) so a no-arg constructor inserts nothing rather than
                     // falling back to the label — see the Java-class branch above.
                     textEdit: TextEdit.insert(params.position, method.params.map((p, i) =>
                         '${' + (i + 1) + ':' + p.name + '}'

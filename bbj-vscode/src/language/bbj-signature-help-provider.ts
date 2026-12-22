@@ -4,16 +4,20 @@ import { BBjDocumentationProvider } from "./bbj-doc-comment.js";
 import { AbstractSignatureHelpProvider } from "langium/lsp";
 import { SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, CancellationToken } from "vscode-languageserver";
 import { methodSignature } from "./bbj-hover.js";
-import { isFunctionNodeDescription, type FunctionNodeDescription } from "./bbj-nodedescription-provider.js";
-import { isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
+import { isFunctionNodeDescription, type MethodData } from "./bbj-nodedescription-provider.js";
+import { ConstructorCall, isConstructorCall, isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
+import { constructorCandidates, selectedConstructor } from "./bbj-constructors.js";
+import type { TypeInferer } from "./bbj-type-inferer.js";
 import { getFunctionReference } from "./utils.js";
 
 export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
 
     protected readonly documentationProvider: BBjDocumentationProvider | undefined;
+    protected readonly typeInferer: TypeInferer | undefined;
 
     constructor(services?: BBjServices) {
         super();
+        this.typeInferer = services?.types.Inferer;
         const provider = services?.documentation.DocumentationProvider;
         this.documentationProvider = provider instanceof BBjDocumentationProvider ? provider : undefined;
     }
@@ -30,6 +34,9 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         const callNode = this.findEnclosingCall(element);
         if (!callNode) {
             return undefined;
+        }
+        if (isConstructorCall(callNode)) {
+            return this.constructorSignatures(callNode, element);
         }
 
         // Get the reference to the function/method being called
@@ -57,10 +64,31 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         };
     }
 
-    protected findEnclosingCall(node: AstNode): MethodCall | undefined {
+    /**
+     * Signature help inside `new X(`: every constructor of X (BBj: the methods named like the
+     * class), the one the arguments select active, each with its doc comment.
+     */
+    protected constructorSignatures(call: ConstructorCall, element: AstNode): SignatureHelp | undefined {
+        if (call.$cstNode && !call.$cstNode.text.includes('(')) {
+            return undefined; // `new X[...]`: an array, no constructor
+        }
+        const candidates = constructorCandidates(call);
+        if (candidates.length === 0) {
+            return undefined;
+        }
+        const selected = this.typeInferer ? selectedConstructor(call, this.typeInferer) : undefined;
+        const signatures = candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node)));
+        return {
+            signatures,
+            activeSignature: selected ? Math.max(0, candidates.indexOf(selected)) : 0,
+            activeParameter: this.getActiveParameter(call, element)
+        };
+    }
+
+    protected findEnclosingCall(node: AstNode): MethodCall | ConstructorCall | undefined {
         let current: AstNode | undefined = node;
         while (current) {
-            if (isMethodCall(current)) {
+            if (isMethodCall(current) || isConstructorCall(current)) {
                 return current;
             }
             current = current.$container;
@@ -68,7 +96,7 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         return undefined;
     }
 
-    protected getActiveParameter(callNode: MethodCall, cursorNode: AstNode): number {
+    protected getActiveParameter(callNode: MethodCall | ConstructorCall, cursorNode: AstNode): number {
         const args = callNode.args || [];
         if (args.length === 0) {
             return 0;
@@ -112,7 +140,7 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         }
     }
 
-    protected createSignatureInformation(functionDescription: FunctionNodeDescription,
+    protected createSignatureInformation(functionDescription: MethodData,
         docComment?: { documentation: string, parameters: Map<string, string> }): SignatureInformation {
         const signature = methodSignature(functionDescription, type => this.toSimpleName(type));
         const label = `${functionDescription.name}(${functionDescription.parameters.map(p => `${this.toSimpleName(p.type)} ${p.realName ?? p.name}${p.optional ? '?' : ''}`).join(', ')})`;
