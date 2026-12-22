@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { documentationHeader, methodSignature } from "./bbj-hover.js";
 import { isFunctionNodeDescription, type FunctionNodeDescription, getClass } from "./bbj-nodedescription-provider.js";
 import { BbjClass, ConstructorCall, FieldDecl, isBbjClass, isBBjTypeRef, isConstructorCall, isDocumented, isFieldDecl, isJavaClass, isJavaField, isJavaMethod, isJavaTypeRef, isMethodDecl, isSimpleTypeRef, LibEventType, LibSymbolicLabelDecl, MethodDecl } from "./generated/ast.js";
+import { bbjConstructors, isBbjConstructor } from "./bbj-constructors.js";
 import { findLeafNodeAtOffset } from "./bbj-validator.js";
 import { BBjServices } from "./bbj-module.js";
 import { JavaInteropService } from "./java-interop.js";
@@ -70,6 +71,8 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
      * reference is grammatically optional (see getCompletion).
      */
     protected dotTriggerActive = false;
+    /** Labels of items member completion leaves out (see {@link getMemberCompletion}). */
+    protected readonly memberDropLabels = new Set<string>();
 
     /**
      * Prefix -> cached `findClassCandidatesByPrefix` lookup memoization for
@@ -246,6 +249,15 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         return super.completionFor(context, next, acceptor);
     }
 
+    /** `this!`, `super!` and BBj constructors: in scope inside a class, but no members of a receiver. */
+    protected isNotAMember(nodeDescription: AstNodeDescription): boolean {
+        if (nodeDescription.name === 'this!' || nodeDescription.name === 'super!') {
+            return true;
+        }
+        const node = nodeDescription.node;
+        return !!node && isMethodDecl(node) && isBbjConstructor(node);
+    }
+
     /** True if `feature` is the cross-reference of the `member=[...]` assignment in the MemberCall rule. */
     protected isMemberReference(feature: GrammarAST.AbstractElement): boolean {
         if (!GrammarAST.isCrossReference(feature)) {
@@ -314,12 +326,12 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
             // position, so the default provider would offer keywords and every lexically visible
             // symbol. While the dot trigger is active we restrict completion to the MemberCall
             // `member` reference (see completionFor), so only the receiver's members are offered.
-            this.dotTriggerActive = true;
-            try {
-                return await super.getCompletion(document, params, cancelToken);
-            } finally {
-                this.dotTriggerActive = false;
-            }
+            return this.getMemberCompletion(document, params, cancelToken);
+        }
+        if (isMemberAccessPosition(document, params.position)) {
+            // Ctrl+Space right after `receiver.` (or `receiver.pre`): the same members as the '.'
+            // trigger, not the members buried among every keyword and visible symbol (#774).
+            return this.getMemberCompletion(document, params, cancelToken);
         }
         // Non-trigger completion (Ctrl+Space). `:` is not a trigger character, so inside the
         // `::...::` file-path segment of a `use`/`declare` only a plain Ctrl+Space reaches here.
@@ -336,6 +348,26 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         }
         const completion = await super.getCompletion(document, params, cancelToken);
         return completion ? this.dedupeAutoImportItems(completion) : completion;
+    }
+
+    /**
+     * Members of the receiver before the '.', and nothing else. `this!`/`super!` are left out:
+     * they are valid only as `#this!`/`#super!`, which '#' completion offers; so are a BBj
+     * class's constructors, which are called with `new`, never through a receiver (#774).
+     */
+    protected async getMemberCompletion(document: LangiumDocument, params: CompletionParams, cancelToken?: CancellationToken): Promise<CompletionList | undefined> {
+        this.dotTriggerActive = true;
+        this.memberDropLabels.clear();
+        try {
+            const list = await super.getCompletion(document, params, cancelToken);
+            if (list) {
+                list.items = list.items.filter(item => !this.memberDropLabels.has(item.label));
+            }
+            return list;
+        } finally {
+            this.dotTriggerActive = false;
+            this.memberDropLabels.clear();
+        }
     }
 
     /**
@@ -663,18 +695,14 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
                 });
             }
         } else if (isBbjClass(klass)) {
-            // BBj class constructors are MethodDecl named 'create'
-            const createMethods = klass.members.filter(m =>
-                isMethodDecl(m) && m.name.toLowerCase() === 'create'
-            );
-            for (const method of createMethods) {
-                if (!isMethodDecl(method)) continue;
+            // BBj class constructors are the methods named like the class
+            for (const method of bbjConstructors(klass)) {
                 const paramList = method.params.map(p => p.name).join(', ');
                 items.push({
                     label: `${klass.name}(${paramList})`,
                     kind: CompletionItemKind.Constructor,
                     detail: `new ${klass.name}(${paramList})`,
-                    // textEdit (not insertText) so a no-arg `create` inserts nothing rather than
+                    // textEdit (not insertText) so a no-arg constructor inserts nothing rather than
                     // falling back to the label — see the Java-class branch above.
                     textEdit: TextEdit.insert(params.position, method.params.map((p, i) =>
                         '${' + (i + 1) + ':' + p.name + '}'
@@ -793,6 +821,11 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
     override createReferenceCompletionItem(nodeDescription: AstNodeDescription | FunctionNodeDescription, _refInfo: ReferenceInfo, _context: CompletionContext): CompletionValueItem {
         const superImpl = super.createReferenceCompletionItem(nodeDescription, _refInfo, _context)
         superImpl.kind = this.nodeKindProvider.getCompletionItemKind(nodeDescription)
+        if (this.dotTriggerActive && this.isNotAMember(nodeDescription)) {
+            this.memberDropLabels.add(isFunctionNodeDescription(nodeDescription)
+                ? `${nodeDescription.name}(${nodeDescription.parameters.filter(p => !p.optional).map(p => p.realName ?? p.name).join(', ')})`
+                : nodeDescription.name);
+        }
         superImpl.sortText = undefined
         // Apply deprecated strikethrough tag based on the resolved AST node's deprecated flag
         if (nodeDescription.node) {
@@ -808,7 +841,10 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
             const label = (paramAdjust: ((param: string, index: number) => string) = (p) => p) =>
                 `${nodeDescription.name}(${nodeDescription.parameters.filter(p => !p.optional).map((p, idx) => paramAdjust(p.realName ?? p.name, idx)).join(', ')})`
 
-            const retType = ': ' + toSimpleName(nodeDescription.returnType)
+            const returnType = toSimpleName(nodeDescription.returnType)
+            const isConstructor = !!nodeDescription.node && isMethodDecl(nodeDescription.node) && isBbjConstructor(nodeDescription.node)
+            // A BBj `void` method has no return type in its MethodData: show `void`, not `: `.
+            const retType = returnType ? ': ' + returnType : isConstructor ? '' : ': void'
             const signature = methodSignature(nodeDescription, type => toSimpleName(type))
 
             superImpl.label = label()
@@ -1006,4 +1042,14 @@ export function parseRunCallFilePathContext(lineText: string, cursorColumn: numb
         return undefined;
     }
     return splitTypedPath(typed);
+}
+
+/**
+ * True when the cursor follows `receiver.` with at most a partly typed member name: an
+ * identifier (with an optional `!`, `$` or `%` suffix) or a closing `)`/`]` right before the
+ * dot. A number such as `1.` does not count: its dot starts no member.
+ */
+export function isMemberAccessPosition(document: LangiumDocument, position: { line: number, character: number }): boolean {
+    const line = document.textDocument.getText({ start: { line: position.line, character: 0 }, end: position });
+    return /(?:[A-Za-z_][A-Za-z0-9_]*[!$%]?|[)\]])\.[A-Za-z0-9_]*$/.test(line);
 }

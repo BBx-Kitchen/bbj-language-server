@@ -1,4 +1,6 @@
-import { AstNode, JSDocComment, JSDocDocumentationProvider, JSDocParagraph, JSDocRenderOptions, JSDocTag, isJSDoc, parseJSDoc } from 'langium';
+import { AstNode, AstUtils, JSDocComment, JSDocDocumentationProvider, JSDocParagraph, JSDocRenderOptions, JSDocTag, LangiumDocuments, NameProvider, isJSDoc, parseJSDoc } from 'langium';
+import type { LangiumServices } from 'langium/lsp';
+import { BbjClass, ClassMember, isBbjClass, isProgram } from './generated/ast.js';
 
 /**
  * Renders a parsed `/** ... *\/` doc comment the way Javadoc presents it: a deprecation
@@ -148,7 +150,7 @@ function namedItem(content: string): string {
 
 /** `@see X more text`: X becomes a link to its definition when it resolves. */
 function seeItem(content: string, renderLink?: JSDocRenderOptions['renderLink']): string {
-    const match = /^([\w.#$!]+)(\s+[\s\S]*)?$/.exec(content);
+    const match = /^([\w.#$!%]+(?:\([^)]*\))?)(\s+[\s\S]*)?$/.exec(content);
     if (!match) {
         return `- ${content}`;
     }
@@ -178,6 +180,57 @@ function oneLine(text: string): string {
  * Link resolution (`{@link X}` to X's definition) stays Langium's.
  */
 export class BBjDocumentationProvider extends JSDocDocumentationProvider {
+    protected readonly nameProvider: NameProvider;
+    protected readonly langiumDocuments: LangiumDocuments;
+
+    constructor(services: LangiumServices) {
+        super(services);
+        this.nameProvider = services.references.NameProvider;
+        this.langiumDocuments = services.shared.workspace.LangiumDocuments;
+    }
+
+    /**
+     * Javadoc member links as well as Langium's name links: `#member` names a field or method of
+     * the documented node's class, `Class#member` one of the BBj class `Class`; a `(...)`
+     * parameter list after the member is ignored. BBj names compare without case (#774).
+     */
+    override documentationLinkRenderer(node: AstNode, name: string, display: string): string | undefined {
+        const hash = name.indexOf('#');
+        if (hash < 0) {
+            return super.documentationLinkRenderer(node, name, display);
+        }
+        const className = name.substring(0, hash);
+        const memberName = name.substring(hash + 1).replace(/\(.*$/, '').toLowerCase();
+        const klass = className ? this.findBbjClass(node, className) : AstUtils.getContainerOfType(node, isBbjClass);
+        const member = klass?.members.find((m: ClassMember) => m.name?.toLowerCase() === memberName);
+        return member ? this.linkTo(member, display) : undefined;
+    }
+
+    /** The BBj class named `name`: in the documented node's program first, then in the index. */
+    protected findBbjClass(node: AstNode, name: string): BbjClass | undefined {
+        const simple = name.split('.').pop()!.toLowerCase();
+        const program = AstUtils.getContainerOfType(node, isProgram);
+        const local = program && AstUtils.streamAllContents(program).find((n): n is BbjClass => isBbjClass(n) && n.name.toLowerCase() === simple);
+        if (local) {
+            return local;
+        }
+        const description = this.indexManager.allElements().find(e => e.type === BbjClass.$type && e.name.toLowerCase() === simple);
+        const node2 = description?.node ?? (description && this.langiumDocuments.hasDocument(description.documentUri)
+            ? AstUtils.streamAst(this.langiumDocuments.getDocument(description.documentUri)!.parseResult.value).find(n => isBbjClass(n) && n.name.toLowerCase() === simple)
+            : undefined);
+        return isBbjClass(node2) ? node2 : undefined;
+    }
+
+    /** A markdown link to `target`'s name, in the form Langium's own links use (`uri#Lline,col`). */
+    protected linkTo(target: AstNode, display: string): string | undefined {
+        const nameNode = this.nameProvider.getNameNode(target) ?? target.$cstNode;
+        if (!nameNode) {
+            return undefined;
+        }
+        const { line, character } = nameNode.range.start;
+        const uri = AstUtils.getDocument(target).uri.with({ fragment: `L${line + 1},${character + 1}` });
+        return `[${display}](${uri.toString()})`;
+    }
     override getDocumentation(node: AstNode): string | undefined {
         const comment = this.commentProvider.getComment(node);
         if (comment && isJSDoc(comment)) {

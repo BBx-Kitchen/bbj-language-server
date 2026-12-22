@@ -1,0 +1,100 @@
+import { EmptyFileSystem } from 'langium';
+import { parseHelper } from 'langium/test';
+import { beforeAll, describe, expect, test } from 'vitest';
+import { CompletionTriggerKind } from 'vscode-languageserver';
+import { Model } from '../src/language/generated/ast.js';
+import { createBBjTestServices } from './bbj-test-module.js';
+import { initializeWorkspace } from './test-helper.js';
+
+/**
+ * #774: a BBj class's constructors are its methods named like the class. Hover on the class
+ * name in `new Customer(...)` shows the constructor the call selects with its doc comment,
+ * signature help inside `new Customer(` lists the constructors, and constructor completion
+ * offers them (it looked for methods named `create`, which BBj does not use).
+ */
+describe('BBj constructors in hover, signature help and completion', () => {
+    const services = createBBjTestServices(EmptyFileSystem);
+    const parse = parseHelper<Model>(services.BBj);
+
+    beforeAll(async () => {
+        await initializeWorkspace(services.shared);
+    });
+
+    const source = `
+class public Customer
+    field public BBjString Id$
+    REM /**
+    REM  * Creates a customer with no orders yet.
+    REM  *
+    REM  * @param id$ The customer number
+    REM  * @param name$ The customer's name
+    REM  */
+    method public Customer(BBjString id$, BBjString name$)
+        #Id$ = id$
+    methodend
+    REM /**
+    REM  * Creates an anonymous customer.
+    REM  */
+    method public Customer()
+    methodend
+classend
+
+c! = new Customer("C-1", "Acme")
+d! = new Customer()
+`;
+
+    test('hover on the class name of a new call shows the selected constructor and its doc comment', async () => {
+        const document = await parse(source);
+        const text = document.textDocument.getText();
+        const hoverAt = async (after: string) => {
+            const offset = text.indexOf('Customer', text.indexOf(after));
+            const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+                textDocument: { uri: document.uri.toString() },
+                position: document.textDocument.positionAt(offset)
+            });
+            return (hover?.contents as { value: string } | undefined)?.value ?? '';
+        };
+
+        const two = await hoverAt('c! = new ');
+        expect(two).toContain('__new Customer(BBjString id$, BBjString name$)__');
+        expect(two).toContain('Creates a customer with no orders yet.');
+        expect(two).toContain('The customer number');
+
+        const none = await hoverAt('d! = new ');
+        expect(none).toContain('__new Customer()__');
+        expect(none).toContain('Creates an anonymous customer.');
+    });
+
+    test('signature help inside new Customer( lists the constructors, the selected one active', async () => {
+        const document = await parse(source);
+        const text = document.textDocument.getText();
+        const help = await services.BBj.lsp.SignatureHelp!.provideSignatureHelp(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: document.textDocument.positionAt(text.indexOf('"Acme"'))
+        });
+
+        expect(help).toBeDefined();
+        expect(help!.signatures.map(s => s.label)).toEqual([
+            'Customer(BBjString id$, BBjString name$)',
+            'Customer()'
+        ]);
+        expect(help!.activeSignature).toBe(0);
+        expect(help!.activeParameter).toBe(1);
+        const active = help!.signatures[0];
+        expect((active.documentation as { value: string }).value).toContain('Creates a customer with no orders yet.');
+        expect((active.parameters![1].documentation as { value: string }).value).toBe("The customer's name");
+    });
+
+    test('constructor completion offers the methods named like the class', async () => {
+        const text = source + 'e! = new Customer()\n';
+        const document = await parse(text);
+        const list = await services.BBj.lsp.CompletionProvider!.getCompletion(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: document.textDocument.positionAt(text.lastIndexOf(')')),
+            context: { triggerKind: CompletionTriggerKind.Invoked }
+        });
+        const constructors = (list?.items ?? []).filter(i => i.kind === 4).map(i => i.label);
+
+        expect(constructors).toEqual(['Customer(id$, name$)', 'Customer()']);
+    });
+});

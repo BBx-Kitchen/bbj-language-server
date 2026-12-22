@@ -3,7 +3,7 @@ import { findLeafNodeAtOffset } from "./bbj-validator.js";
 import { AstNodeHoverProvider } from "langium/lsp";
 import { Hover, HoverParams } from "vscode-languageserver";
 import { getFQNFullname, MethodData, toMethodData } from "./bbj-nodedescription-provider.js";
-import { ClassMember, JavaMethod, isBBjClassMember, isBbjClass, isClass, isDocumented, isFieldDecl, isJavaClass, isJavaField, isJavaMethod, isLibEventType, isLibMember, isMemberCall, isMethodCall, isMethodDecl, isNamedElement } from "./generated/ast.js";
+import { ClassMember, JavaMethod, isBBjClassMember, isBbjClass, isClass, isConstructorCall, isDocumented, isFieldDecl, isJavaClass, isJavaField, isJavaMethod, isLibEventType, isLibMember, isMemberCall, isMethodCall, isMethodDecl, isNamedElement } from "./generated/ast.js";
 import { JavadocProvider, MethodDoc, isMethodDoc } from "./java-javadoc.js";
 import { CommentProvider } from "langium";
 import { TypeInferer } from "./bbj-type-inferer.js";
@@ -16,6 +16,7 @@ import type { BBjWorkspaceManager } from "./bbj-ws-manager.js";
 import { getFunctionReference, readSimpleName } from "./utils.js";
 import { argumentTypeOf, bestOverloadCandidates, overloadCandidates } from "./bbj-overload-selector.js";
 import { variableHover } from "./bbj-variable-hover.js";
+import { isBbjConstructor, isOnConstructorClass, selectedConstructor } from "./bbj-constructors.js";
 
 export class BBjHoverProvider extends AstNodeHoverProvider {
     protected readonly documentationProvider: DocumentationProvider;
@@ -150,7 +151,9 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
             // The javadoc body keeps its one trailing BASIS documentation link clickable, and
             // the signature is escaped in full.
             return this.createMarkdownContent(
-                javaDoc?.signature !== undefined ? escapeMarkdown(javaDoc.signature) : undefined,
+                // java-interop's precomputed node.docu signature qualifies every type: shorten
+                // it like the headers built here (#774).
+                javaDoc?.signature !== undefined ? escapeMarkdown(javaTypeAdjust(javaDoc.signature)) : undefined,
                 escapeJavadocMarkdown(javaDoc?.javadoc ?? '')
             );
         }
@@ -172,6 +175,21 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
      * callee of a call, the method is not overloaded, or the arguments do not decide.
      */
     protected selectOverload(linked: AstNode): AstNode {
+        if (isBbjClass(linked) && this.referenceCstNode) {
+            // The class name in `new Customer(...)`: the constructor the call selects.
+            const call = AstUtils.getContainerOfType(this.referenceCstNode.astNode, isConstructorCall);
+            if (call && isOnConstructorClass(call, this.referenceCstNode.offset)) {
+                try {
+                    const selected = selectedConstructor(call, this.typeInferer);
+                    if (selected && isMethodDecl(selected.node)) {
+                        return selected.node;
+                    }
+                } catch (e) {
+                    logger.debug(() => `Constructor selection for hover failed: ${String(e)}`);
+                }
+            }
+            return linked;
+        }
         if (!(isJavaMethod(linked) || isMethodDecl(linked)) || !this.referenceCstNode) {
             return linked;
         }
@@ -256,6 +274,9 @@ export function documentationHeader(node: AstNode): string | undefined {
     }
 
     // Other (BBj)
+    if (isMethodDecl(node) && isBbjConstructor(node)) {
+        return `new ${methodSignature(toMethodData(node))}`;
+    }
     if (isMethodDecl(node)) {
         const owner = ownerClass(node)
         const type = (node.returnType && javaTypeAdjust(getFQNFullname(node.returnType)))
@@ -272,9 +293,14 @@ export function documentationHeader(node: AstNode): string | undefined {
     return undefined;
 }
 
-function javaTypeAdjust(typeFqn: string | undefined): string {
+/**
+ * A type for a hover header without its package: `com.basis.startup.type.BBjNumber` is
+ * `BBjNumber`, `java.util.List<java.lang.String>` is `List<String>`, a nested class keeps its
+ * outer class (`Map.Entry`). The owner class before a member name stays qualified (#774).
+ */
+export function javaTypeAdjust(typeFqn: string | undefined): string {
     // Java type strings come from external data and may be missing on a malformed payload.
-    return (typeFqn ?? '').replace(/^java\.lang\./, '')
+    return (typeFqn ?? '').replace(/\b(?:[a-z_][\w$]*\.)+(?=[A-Z_$])/g, '')
 }
 
 function ownerClass(member: ClassMember): string {

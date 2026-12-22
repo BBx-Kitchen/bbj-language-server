@@ -1,7 +1,7 @@
 import { EmptyFileSystem, LangiumDocument } from 'langium';
 import { parseHelper } from 'langium/test';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
-import { documentationHeader, methodSignature } from '../src/language/bbj-hover.js';
+import { documentationHeader, javaTypeAdjust, methodSignature } from '../src/language/bbj-hover.js';
 import { createBBjTestServices } from './bbj-test-module.js';
 import { JavaMethod, JavaField, Model } from '../src/language/generated/ast.js';
 import { initializeWorkspace } from './test-helper.js';
@@ -30,6 +30,19 @@ describe('hover helpers are robust against malformed Java data', () => {
         const method = { $type: JavaMethod.$type, name: 'size', returnType: 'int', parameters: undefined } as never;
         expect(() => documentationHeader(method)).not.toThrow();
         expect(documentationHeader(method)).toContain('size()');
+    });
+
+    // #774: hover headers showed `com.basis.startup.type.BBjNumber p_x`.
+    test('javaTypeAdjust drops packages, keeps nested and generic types readable', () => {
+        expect(javaTypeAdjust('com.basis.startup.type.BBjNumber')).toBe('BBjNumber');
+        expect(javaTypeAdjust('java.lang.String')).toBe('String');
+        expect(javaTypeAdjust('java.util.List<java.lang.String>')).toBe('List<String>');
+        expect(javaTypeAdjust('java.util.Map.Entry')).toBe('Map.Entry');
+        expect(javaTypeAdjust('int[]')).toBe('int[]');
+        expect(javaTypeAdjust(undefined)).toBe('');
+        const method = { $type: JavaMethod.$type, name: 'addWindow', returnType: 'com.basis.bbj.proxies.sysgui.BBjWindow',
+            parameters: [{ name: 'p_x', type: 'com.basis.startup.type.BBjNumber' }] } as never;
+        expect(documentationHeader(method)).toBe('BBjWindow addWindow(BBjNumber p_x)');
     });
 
     test('documentationHeader tolerates a JavaField with no type', () => {
@@ -233,6 +246,45 @@ PRINT c!.add(1)
         expect(value).toMatch(/See \[Other\]\(file:[^)]*#L2%2C14\) and the void\./);
         expect(value).toMatch(/\*\*See\*\*\n- \[Other\]\(file:[^)]*\) the other class/);
         expect(value).toContain('**Author** Kevin');
+    });
+
+    // #774: Javadoc member links. `#member` is a member of the documented method's class,
+    // `Class#member(...)` one of another BBj class; names compare without case.
+    test('doc comment member links (#member, Class#member) resolve to the member', async () => {
+        const document = await parse(`
+class public Other
+    method public void reset()
+    methodend
+classend
+class public Calc
+    field public BBjNumber Total = 0
+    REM /**
+    REM  * Adds to {@link #Total the total}.
+    REM  * @see #setTotal
+    REM  * @see Other#reset() resets the other
+    REM  * @see #nowhere
+    REM  */
+    method public BBjNumber add(BBjNumber p_a)
+        methodret p_a
+    methodend
+    method public void SetTotal(BBjNumber p_t)
+    methodend
+classend
+
+declare Calc c!
+PRINT c!.add(1)
+        `, { validation: true });
+        const position = positionOf(document, 'c!.add(1');
+        const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: { line: position.line, character: position.character + 'c!.'.length }
+        });
+        const value = (hover!.contents as { value: string }).value;
+
+        expect(value).toMatch(/Adds to \[the total\]\(file:[^)]*#L7%2C28\)\./);
+        expect(value).toMatch(/- \[#setTotal\]\(file:[^)]*#L17%2C24\)/);
+        expect(value).toMatch(/- \[Other#reset\(\)\]\(file:[^)]*#L3%2C24\) resets the other/);
+        expect(value).toContain('- #nowhere');
     });
 
     // Editor documentation item 5: a built-in function's documentation is the hover text

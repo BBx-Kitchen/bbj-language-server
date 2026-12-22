@@ -314,7 +314,7 @@ describe('LSP Feature Verification Tests', async () => {
             return document.textDocument.positionAt(offset);
         }
 
-        test('provideSignatureHelp on a real MethodCall returns label, activeParameter and documentation', async () => {
+        test('provideSignatureHelp on a real MethodCall returns label and activeParameter, no repeated signature', async () => {
             const document = await parse(`
                 class public Calc
                     method public int add(BBjNumber a, BBjNumber b)
@@ -338,9 +338,42 @@ describe('LSP Feature Verification Tests', async () => {
             expect(help!.signatures).toHaveLength(1);
             expect(help!.signatures[0].label).toBe('add(BBjNumber a, BBjNumber b)');
             expect(help!.signatures[0].parameters?.map(p => p.label)).toEqual(['BBjNumber a', 'BBjNumber b']);
-            expect(help!.signatures[0].documentation).toBeDefined();
-            expect((help!.signatures[0].documentation as { value: string }).value).toContain('add(BBjNumber a, BBjNumber b)');
+            // No doc comment: no documentation repeating the label (#774).
+            expect(help!.signatures[0].documentation).toBeUndefined();
             expect(help!.activeParameter).toBe(1);
+        });
+
+        // #774: an overloaded method lists every overload once, the one the arguments
+        // select active; it listed only the linker's pick (the first declared) instead.
+        test('provideSignatureHelp lists each overload once with the selected one active', async () => {
+            const document = await parse(`
+                class public Calc
+                    method public BBjNumber add(BBjNumber a)
+                        methodret a
+                    methodend
+                    REM /**
+                    REM  * Adds three numbers.
+                    REM  */
+                    method public BBjNumber add(BBjNumber a, BBjNumber b, BBjString c$)
+                        methodret a + b
+                    methodend
+                    method public void run()
+                        LET r = #add(1, 2, "x")
+                    methodend
+                classend
+            `, { validation: true });
+            expectNoErrors(document);
+
+            const help = await signatureHelpProvider.provideSignatureHelp(document, {
+                textDocument: { uri: document.uri.toString() },
+                position: positionOf(document, '"x")')
+            });
+
+            expect(help!.signatures.map(s => s.label)).toEqual(['add(BBjNumber a)', 'add(BBjNumber a, BBjNumber b, BBjString c$)']);
+            expect(help!.activeSignature).toBe(1);
+            expect(help!.activeParameter).toBe(2);
+            expect((help!.signatures[1].documentation as { value: string }).value).toBe('Adds three numbers.');
+            expect(help!.signatures[0].documentation).toBeUndefined();
         });
 
         // Editor documentation item 4: a documented BBj method's signature help shows the
