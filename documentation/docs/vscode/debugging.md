@@ -67,7 +67,7 @@ The debugger shows the file BBj actually loaded: the one a `CALL`, `RUN` or `USE
 
 If your project's built copies (tokenized, or protected with SAVEP) are in the `PREFIX` ahead of its source folders, BBj runs the built copy: Step Into enters it, and breakpoints in the source file never stop, although the editor shows them as set. To debug the source, put the source folders first in the `PREFIX`, or debug with a config file whose `PREFIX` leaves the built copies out (`config` in `launch.json`).
 
-A tokenized program has no source file, and the source of a protected program is never shown.
+A tokenized program has no source file: Step Into shows BBj's listing of it, made with `bbjlst`, as a read-only page, and you step through its lines there. The source of a protected program is never shown.
 
 ## Looking at values
 
