@@ -3,10 +3,10 @@ import type { BBjServices } from "./bbj-module.js";
 import { BBjDocumentationProvider } from "./bbj-doc-comment.js";
 import { AbstractSignatureHelpProvider } from "langium/lsp";
 import { SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, CancellationToken } from "vscode-languageserver";
-import { methodSignature } from "./bbj-hover.js";
 import { isFunctionNodeDescription, type MethodData } from "./bbj-nodedescription-provider.js";
 import { ConstructorCall, isConstructorCall, isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
 import { constructorCandidates, selectedConstructor } from "./bbj-constructors.js";
+import { argumentTypeOf, bestOverloadCandidates, overloadCandidates } from "./bbj-overload-selector.js";
 import type { TypeInferer } from "./bbj-type-inferer.js";
 import { getFunctionReference } from "./utils.js";
 
@@ -54,6 +54,17 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         // Determine the active parameter based on cursor position
         const activeParameter = this.getActiveParameter(callNode, element);
 
+        // An overloaded method: every overload, the one the arguments select active (as hover
+        // selects it, #556), instead of only the linker's pick, the first with that name (#774).
+        const candidates = functionRef.ref ? overloadCandidates(functionRef.ref) : [];
+        if (candidates.length > 1) {
+            return {
+                signatures: candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node))),
+                activeSignature: this.selectedOverloadIndex(callNode, candidates),
+                activeParameter
+            };
+        }
+
         // Create signature information
         const signature = this.createSignatureInformation(functionDescription, this.signatureDocumentation(functionRef.ref));
 
@@ -62,6 +73,20 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
             activeSignature: 0,
             activeParameter: activeParameter
         };
+    }
+
+    /** Index in `candidates` of the overload the call's arguments select; 0 (the linked one) when they do not decide. */
+    protected selectedOverloadIndex(call: MethodCall, candidates: ReturnType<typeof overloadCandidates>): number {
+        if (!this.typeInferer) {
+            return 0;
+        }
+        try {
+            const argTypes = call.args.map(arg => arg.expression ? argumentTypeOf(arg.expression, this.typeInferer!) : undefined);
+            const winners = bestOverloadCandidates(candidates, argTypes);
+            return winners.length === 1 ? Math.max(0, candidates.indexOf(winners[0])) : 0;
+        } catch {
+            return 0;
+        }
     }
 
     /**
@@ -142,7 +167,6 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
 
     protected createSignatureInformation(functionDescription: MethodData,
         docComment?: { documentation: string, parameters: Map<string, string> }): SignatureInformation {
-        const signature = methodSignature(functionDescription, type => this.toSimpleName(type));
         const label = `${functionDescription.name}(${functionDescription.parameters.map(p => `${this.toSimpleName(p.type)} ${p.realName ?? p.name}${p.optional ? '?' : ''}`).join(', ')})`;
 
         const parameters: ParameterInformation[] = functionDescription.parameters.map(p => ({
@@ -152,11 +176,9 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
 
         return {
             label: label,
-            // With a doc comment, show it: VS Code and IntelliJ already show the label above.
-            documentation: {
-                kind: 'markdown',
-                value: docComment?.documentation || `\`\`\`bbj\n${signature}\n\`\`\``
-            },
+            // Only a doc comment: VS Code and IntelliJ already show the label, which is the
+            // whole signature; a code block repeating it showed the signature twice (#774).
+            documentation: docComment?.documentation ? { kind: 'markdown', value: docComment.documentation } : undefined,
             parameters: parameters
         };
     }
