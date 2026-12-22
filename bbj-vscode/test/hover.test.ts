@@ -235,6 +235,45 @@ PRINT c!.add(1)
         expect(value).toContain('**Author** Kevin');
     });
 
+    // #774: Javadoc member links. `#member` is a member of the documented method's class,
+    // `Class#member(...)` one of another BBj class; names compare without case.
+    test('doc comment member links (#member, Class#member) resolve to the member', async () => {
+        const document = await parse(`
+class public Other
+    method public void reset()
+    methodend
+classend
+class public Calc
+    field public BBjNumber Total = 0
+    REM /**
+    REM  * Adds to {@link #Total the total}.
+    REM  * @see #setTotal
+    REM  * @see Other#reset() resets the other
+    REM  * @see #nowhere
+    REM  */
+    method public BBjNumber add(BBjNumber p_a)
+        methodret p_a
+    methodend
+    method public void SetTotal(BBjNumber p_t)
+    methodend
+classend
+
+declare Calc c!
+PRINT c!.add(1)
+        `, { validation: true });
+        const position = positionOf(document, 'c!.add(1');
+        const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: { line: position.line, character: position.character + 'c!.'.length }
+        });
+        const value = (hover!.contents as { value: string }).value;
+
+        expect(value).toMatch(/Adds to \[the total\]\(file:[^)]*#L7%2C28\)\./);
+        expect(value).toMatch(/- \[#setTotal\]\(file:[^)]*#L17%2C24\)/);
+        expect(value).toMatch(/- \[Other#reset\(\)\]\(file:[^)]*#L3%2C24\) resets the other/);
+        expect(value).toContain('- #nowhere');
+    });
+
     // Editor documentation item 5: a built-in function's documentation is the hover text
     // itself; wrapped in __...__ across paragraphs it showed the underscores literally.
     test('hovering a built-in function shows its documentation without bold markers', async () => {
