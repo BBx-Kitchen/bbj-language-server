@@ -1,5 +1,5 @@
-import { AstNode, AstNodeDescription, AstUtils, GrammarAST, MaybePromise, ReferenceInfo, UriUtils } from "langium";
-import type { AstNodeLocator, FileSystemProvider, LangiumDocument, LangiumDocumentFactory, LangiumDocuments } from "langium";
+import { AstNode, AstNodeDescription, AstUtils, GrammarAST, isJSDoc, MaybePromise, parseJSDoc, ReferenceInfo, UriUtils } from "langium";
+import type { AstNodeLocator, CommentProvider, FileSystemProvider, LangiumDocument, LangiumDocumentFactory, LangiumDocuments } from "langium";
 import { CompletionAcceptor, CompletionContext, CompletionValueItem, DefaultCompletionProvider, NextFeature } from "langium/lsp";
 import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemTag, CompletionList, CompletionParams, TextEdit } from "vscode-languageserver";
 import { URI } from "vscode-uri";
@@ -98,6 +98,7 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
     protected readonly javaInterop: JavaInteropService;
     protected readonly fileSystemProvider: FileSystemProvider;
     protected readonly wsManager: BBjWorkspaceManager;
+    protected readonly commentProvider: CommentProvider;
 
     constructor(services: BBjServices) {
         super(services);
@@ -108,6 +109,16 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         this.javaInterop = services.java.JavaInteropService;
         this.fileSystemProvider = services.shared.workspace.FileSystemProvider;
         this.wsManager = services.shared.workspace.WorkspaceManager as BBjWorkspaceManager;
+        this.commentProvider = services.documentation.CommentProvider;
+    }
+
+    /** A BBj class, method or field whose `/** ... *\/` doc comment has a `@deprecated` tag. */
+    protected hasDeprecatedDocComment(node: AstNode): boolean {
+        if (!isMethodDecl(node) && !isFieldDecl(node) && !isBbjClass(node)) {
+            return false;
+        }
+        const comment = this.commentProvider.getComment(node);
+        return !!comment && isJSDoc(comment) && parseJSDoc(comment).getTag('deprecated') !== undefined;
     }
 
     protected override async completionForCrossReference(context: CompletionContext, next: NextFeature<GrammarAST.CrossReference>, acceptor: CompletionAcceptor): Promise<void> {
@@ -832,7 +843,8 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
             const node = nodeDescription.node;
             if ((isJavaMethod(node) && node.deprecated) ||
                 (isJavaField(node) && node.deprecated) ||
-                (isJavaClass(node) && node.deprecated)) {
+                (isJavaClass(node) && node.deprecated) ||
+                this.hasDeprecatedDocComment(node)) {
                 superImpl.tags = [CompletionItemTag.Deprecated];
             }
         }

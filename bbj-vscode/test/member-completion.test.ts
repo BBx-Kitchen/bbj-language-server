@@ -1,7 +1,7 @@
 import { EmptyFileSystem, LangiumDocument } from 'langium';
 import { parseHelper } from 'langium/test';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { CompletionItem, CompletionTriggerKind } from 'vscode-languageserver';
+import { CompletionItem, CompletionItemTag, CompletionTriggerKind } from 'vscode-languageserver';
 import { isMemberAccessPosition } from '../src/language/bbj-completion-provider.js';
 import { Model } from '../src/language/generated/ast.js';
 import { createBBjTestServices } from './bbj-test-module.js';
@@ -73,6 +73,37 @@ x = list!.
         const lineAmount = items.find(i => i.label === 'lineAmount(qty)');
         expect(setDiscount?.labelDetails?.detail ?? setDiscount?.detail).toContain(': void');
         expect(lineAmount?.labelDetails?.detail ?? lineAmount?.detail).toContain(': BBjNumber');
+    });
+
+    test('a BBj member with @deprecated in its doc comment is struck through', async () => {
+        const deprecatedSource = `
+class public PriceList
+    rem /**
+    rem  * Old discount.
+    rem  * @deprecated Use the customer's own discount
+    rem  */
+    field public BBjNumber Discount = 0
+    rem /**
+    rem  * Sets the discount.
+    rem  * @deprecated Use the customer's own discount
+    rem  */
+    method public void setDiscount(BBjNumber percent)
+        #Discount = percent
+    methodend
+    rem /** Line amount. */
+    method public BBjNumber lineAmount(BBjNumber qty)
+        methodret qty
+    methodend
+classend
+declare PriceList list!
+x = list!.
+`;
+        const document = await parse(deprecatedSource);
+        const items = await complete(document, deprecatedSource.lastIndexOf('.') + 1, CompletionTriggerKind.TriggerCharacter);
+        const tags = (label: string) => items.find(i => i.label === label)?.tags ?? [];
+        expect(tags('setDiscount(percent)')).toContain(CompletionItemTag.Deprecated);
+        expect(tags('Discount')).toContain(CompletionItemTag.Deprecated);
+        expect(tags('lineAmount(qty)')).not.toContain(CompletionItemTag.Deprecated);
     });
 
     test('isMemberAccessPosition', async () => {
