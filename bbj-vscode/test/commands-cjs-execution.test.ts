@@ -451,7 +451,7 @@ describe('Commands.cjs decompileReplace / decompileReadonly', () => {
         const flags = outputDirFlags(args);
         expect(flags).toHaveLength(1);
         expect(path.basename(flags[0].slice(2))).toMatch(/^bbj-decompiled-/);
-        expect(args.at(-1)).toBe(path.resolve(inputPath));
+        expect(args.at(-1)).toBe(fs.realpathSync(inputPath));
         expect(fs.readFileSync(inputPath, 'utf-8')).toBe(lstContent);
     });
 
@@ -472,7 +472,7 @@ describe('Commands.cjs decompileReplace / decompileReadonly', () => {
         const flags = outputDirFlags(args);
         expect(flags).toHaveLength(1);
         expect(path.basename(flags[0].slice(2))).toMatch(/^bbj-decompiled-/);
-        expect(args.at(-1)).toBe(path.resolve(inputPath));
+        expect(args.at(-1)).toBe(fs.realpathSync(inputPath));
         expect(fs.readFileSync(inputPath, 'utf-8')).toBe(original);
 
         const [uri] = fakeVscode.workspace.openTextDocument.mock.calls.at(-1) ?? [];
@@ -506,7 +506,7 @@ describe('Commands.cjs decompileReplace / decompileReadonly', () => {
         Commands.decompileReplace({ fsPath: inputPath });
         await fakeVscode.window.withProgress.mock.results.at(-1)?.value;
 
-        expect(fakeProcessRunner.runProcess.mock.calls[0][0].args.at(-1)).toBe(path.resolve(inputPath));
+        expect(fakeProcessRunner.runProcess.mock.calls[0][0].args.at(-1)).toBe(fs.realpathSync(inputPath));
         expect(fakeVscode.window.showWarningMessage).not.toHaveBeenCalled();
     });
 
