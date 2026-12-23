@@ -48,7 +48,7 @@ Build `bbj-vscode` first — `./gradlew build` (or `buildPlugin`) fails fast if 
 
 ### CI gates
 
-Every pull request to `main` runs `.github/workflows/build.yml`: build, `npm run lint`,
+Every pull request to `main` and every push to `main` runs `.github/workflows/build.yml`: build, `npm run lint`,
 `npm run typecheck:test`, then `npm test`, then packages a test VSIX — any failing step fails
 the PR. `.github/workflows/workflow-hygiene.yml` runs three dependency-free checkers from the
 repo root on every push and pull request to `main`; run them locally before pushing a workflow

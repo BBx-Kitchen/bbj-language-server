@@ -1,14 +1,15 @@
 # .github/workflows/preview.yml
+#
+# Published by hand only: Actions > Publish Preview Extension > Run workflow,
+# or `gh workflow run preview.yml`. A push to main runs the tests (build.yml)
+# and publishes nothing.
 name: Publish Preview Extension
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 # The version bump is computed early in `verify` but now commits only after
-# publication in `bump-version`, so two overlapping pushes to main could
+# publication in `bump-version`, so two overlapping runs could
 # otherwise compute the same preview version and collide at `vsce publish`.
 # Serialising preview runs closes that window.
 concurrency:

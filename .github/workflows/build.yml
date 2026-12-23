@@ -5,16 +5,23 @@
 # the suite once and packages a test VSIX that a sticky comment on the pull
 # request links. Fork pull requests get a read-only token, so only the
 # comment step is skipped for them.
+#
+# Every push to main runs the same build, lint, type-check and tests, without
+# the VSIX and the comment. Previews are published by hand (preview.yml).
 name: Build
 
 on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
 
-# A newer push cancels the superseded run of the same pull request.
+# A newer push cancels the superseded run of the same pull request. Every
+# commit on main gets its own group, so none of those runs is cancelled.
 concurrency:
-  group: build-${{ github.event.pull_request.number }}
+  group: build-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -33,7 +40,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Node
         uses: ./.github/actions/node-setup
@@ -60,6 +67,7 @@ jobs:
 
       - name: Package VSIX
         id: pkg
+        if: github.event_name == 'pull_request'
         working-directory: bbj-vscode
         run: |
           NAME=$(node -p "require('./package.json').name")
@@ -72,6 +80,7 @@ jobs:
 
       - name: Upload VSIX artifact
         id: upload
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: vsix-pr${{ github.event.pull_request.number }}
@@ -81,7 +90,7 @@ jobs:
 
       - name: Comment on PR with install instructions
         # Fork PRs get a read-only token and cannot comment; skip them (artifact still builds).
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
