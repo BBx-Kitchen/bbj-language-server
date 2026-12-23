@@ -23,12 +23,13 @@
 #   BBJ_SVN_URL     [svn://svn.basis.cloud/bbj/trunk/com]
 #   COMPONENTS_URL  [https://git.basis.cloud/BASIS/components.git]   branch COMPONENTS_BRANCH [master]
 #   BBJDOCS_URL     [ssh://git@codereview.basis.cloud/diffusion/DOC/bbjdocs.git]   branch BBJDOCS_BRANCH [master]
+#   ALLOW_LOSS      set to 1 to accept files that lose many descriptions (see generate.sh)
 #   PUSH_REMOTE     [origin]   PUSH_BRANCH [main]   (only with --push)
 #
 # Exit status: 0 = done (changed or not), 1 = failure, 2 = usage.
 set -eu
 
-usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 push=0
