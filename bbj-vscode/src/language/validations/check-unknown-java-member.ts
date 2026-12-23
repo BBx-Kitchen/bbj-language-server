@@ -20,6 +20,8 @@ import {
 } from '../generated/ast.js';
 
 import { isTemplateStringArray } from '../bbj-scope-local.js';
+import { canUseProtectedMembers } from '../java-protected-access.js';
+import type { JavaInteropService } from '../java-interop.js';
 
 /** Diagnostic code carried by every Error this check emits. */
 export const UNKNOWN_JAVA_MEMBER_CODE = 'bbj-unknown-java-member';
@@ -180,7 +182,8 @@ export function hasCertainReceiverType(receiver: Expression, depth = 0): boolean
  * Warning. See the guards below; each returns silently, matching the codebase's own
  * silent-skip-on-ambiguous-input idiom (never throw, never flag an uncertain shape).
  */
-export function checkUnknownJavaMember(memberCall: MemberCall, accept: ValidationAcceptor, typeInferer: TypeInferer): void {
+export function checkUnknownJavaMember(memberCall: MemberCall, accept: ValidationAcceptor, typeInferer: TypeInferer,
+    javaInterop?: JavaInteropService): void {
     if (!memberCall.member) {
         // Broken syntax like "obj!.   "
         return;
@@ -228,12 +231,25 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
     // documentation-sample code and the live backend's own class description. Field access has no
     // such carve-out: issue #440's own regression still requires an instance field read through a
     // class reference to be flagged, so the static-only rule stays for fields only.
-    const methodMatch = receiverType.methods.some(m => m.name.toLowerCase() === memberTextLower);
+    // Protected members count only where BBj code may use them (bug 35686); elsewhere the scope
+    // does not offer them, so the reference is unresolved and reported, saying why.
+    const protectedOk = canUseProtectedMembers(memberCall, receiverType, javaInterop?.getResolvedClass('java.lang.Object'));
+    const methodMatch = receiverType.methods.some(m => (protectedOk || !m.isProtected) && m.name.toLowerCase() === memberTextLower);
     if (methodMatch) {
         return;
     }
-    const fieldMatch = receiverType.fields.some(f => (!isClassRef || f.isStatic) && f.name.toLowerCase() === memberTextLower);
+    const fieldMatch = receiverType.fields.some(f => (protectedOk || !f.isProtected) && (!isClassRef || f.isStatic) && f.name.toLowerCase() === memberTextLower);
     if (fieldMatch) {
+        return;
+    }
+    const protectedMatch = [...receiverType.methods, ...receiverType.fields].find(m => m.isProtected && m.name.toLowerCase() === memberTextLower);
+    if (protectedMatch) {
+        const kind = receiverType.methods.includes(protectedMatch as never) ? 'Method' : 'Field';
+        accept('error', `${kind} '${memberText}' is protected in ${receiverType.name}: only a BBj class that extends it can use it`, {
+            node: memberCall,
+            property: 'member',
+            data: { code: UNKNOWN_JAVA_MEMBER_CODE }
+        });
         return;
     }
     // A nested class reference (e.g. `Tree.Kind`, a real Java member class) is not a method or
@@ -270,8 +286,9 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
 
 export function registerUnknownJavaMemberChecks(registry: ValidationRegistry, services: BBjServices): void {
     const typeInferer = services.types.Inferer;
+    const javaInterop = services.java.JavaInteropService;
     const checks: ValidationChecks<BBjAstType> = {
-        MemberCall: (memberCall, accept) => checkUnknownJavaMember(memberCall, accept, typeInferer)
+        MemberCall: (memberCall, accept) => checkUnknownJavaMember(memberCall, accept, typeInferer, javaInterop)
     };
     registry.register(checks);
 }

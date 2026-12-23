@@ -375,6 +375,7 @@ function makeMethod(
         $container: container,
         returnType,
         isStatic: opts.isStatic ?? false,
+        isProtected: false,
         deprecated: false,
         parameters: []
     }
@@ -395,6 +396,7 @@ function makeField(
         $container: container,
         type,
         isStatic: opts.isStatic ?? false,
+        isProtected: false,
         deprecated: false
     }
 }
@@ -410,6 +412,7 @@ function createBBjApiClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -440,6 +443,7 @@ function createSysGuiClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     } as JavaClass
     clazz.methods = [
@@ -517,6 +521,7 @@ function createTestClass(container: Classpath, simpleName: string): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     } as JavaClass
 }
@@ -528,10 +533,19 @@ function createControlClass(container: Classpath): JavaClass {
     const clazz = createTestClass(container, 'Control')
     clazz.methods = [
         makeMethod(clazz, 'isDestroyed', 'boolean'),
-        makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }])
+        makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }]),
+        makeProtected(makeMethod(clazz, 'onEvent', 'void'))
     ]
-    clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true })]
+    clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true }), makeProtected(makeField(clazz, 'eventCount', 'int'))]
+    clazz.superClasses = ['java.lang.Object']
     return clazz
+}
+
+// Protected members (bug 35686): java-interop lists them on the class and its subclasses,
+// flagged; BBj code may use them only inside a BBj class that extends the class.
+function makeProtected<T extends JavaMethod | JavaField>(member: T): T {
+    member.isProtected = true
+    return member
 }
 
 function createButtonClass(container: Classpath): JavaClass {
@@ -541,8 +555,11 @@ function createButtonClass(container: Classpath): JavaClass {
         makeMethod(clazz, 'isDestroyed', 'boolean'),
         makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }])
     ]
-    // Class.getFields() lists inherited public fields on the subclass too
-    clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true })]
+    // Class.getFields() lists inherited public fields on the subclass too; java-interop adds
+    // the inherited protected members (bug 35686)
+    clazz.methods.push(makeProtected(makeMethod(clazz, 'onEvent', 'void')))
+    clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true }), makeProtected(makeField(clazz, 'eventCount', 'int'))]
+    clazz.superClasses = ['com.test.Control', 'java.lang.Object']
     return clazz
 }
 
@@ -557,6 +574,7 @@ function createHashMapClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -578,6 +596,7 @@ function createJavaLangClassClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -597,6 +616,7 @@ function createJavaLangStringClass(container: Classpath): JavaClass {
         classes: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     fakeStringClass.fields = [
@@ -628,6 +648,7 @@ function createJavaLangStringSimpleNameClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
 }
@@ -645,6 +666,7 @@ function createJavaLangObjectClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -665,6 +687,7 @@ function createJavaUtilDateClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
 }
@@ -681,6 +704,7 @@ function createJavaUtilListClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
 }
@@ -697,6 +721,7 @@ function createJavaUtilLinkedListClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
 }
@@ -714,6 +739,7 @@ function createJavaUtilMapClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
 }
@@ -730,6 +756,7 @@ function createJavaUtilMapEntryClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -750,6 +777,7 @@ function createJavaSqlDateClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -773,6 +801,7 @@ function createBBjNamespaceClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.methods = [
@@ -793,6 +822,7 @@ function createJavaLangBooleanClass(container: Classpath): JavaClass {
         fields: [],
         methods: [],
         constructors: [],
+        superClasses: [],
         deprecated: false
     }
     clazz.fields = [

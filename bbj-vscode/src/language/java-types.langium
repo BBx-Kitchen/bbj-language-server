@@ -38,6 +38,8 @@ interface JavaClass extends Class, Documented {
     classes: JavaClass[]
     deprecated: boolean
     constructors: JavaMethod[]
+    // Superclass names, nearest first, up to java.lang.Object (bug 35686: protected access)
+    superClasses?: string[]
 }
 
 type JavaMember = JavaField | JavaMethod
@@ -47,6 +49,8 @@ interface JavaField extends NamedElement, Documented {
     resolvedType?: @JavaClass
     isStatic: boolean
     deprecated: boolean
+    // Only usable inside a BBj class that extends the receiver's class (bug 35686)
+    isProtected?: boolean
 }
 
 interface JavaMethod extends NamedElement, Documented {
@@ -55,6 +59,8 @@ interface JavaMethod extends NamedElement, Documented {
     resolvedReturnType?: @JavaClass
     isStatic: boolean
     deprecated: boolean
+    // Only usable inside a BBj class that extends the receiver's class (bug 35686)
+    isProtected?: boolean
 }
 
 interface JavaMethodParameter {

@@ -240,6 +240,45 @@ describe('non-boolean isDeprecated/isStatic flags default to false', () => {
     });
 });
 
+describe('protected members and superclasses from the peer (bug 35686)', () => {
+    test('isProtected true is kept, a non-boolean one reads false; superClasses keeps usable names only', async () => {
+        const { interop } = createCountingInteropServices();
+        interop.scripts.set('com.test.Prot', () => ({
+            packageName: 'com.test',
+            superClasses: ['com.test.Base', 7, OVER_LIMIT_NAME, 'java.lang.Object'],
+            fields: [
+                { ...rawField('count', 'int'), isProtected: true },
+                { ...rawField('odd', 'int'), isProtected: 'yes' } as unknown as RawField,
+            ],
+            methods: [{ ...rawMethod('onEvent', 'void'), isProtected: true }],
+            constructors: [],
+        } as unknown as Omit<RawClassInfo, 'name'>));
+
+        const resolved = await interop.resolveClassByName('com.test.Prot');
+
+        expect(resolved.fields.find(f => f.name === 'count')!.isProtected).toBe(true);
+        expect(resolved.fields.find(f => f.name === 'odd')!.isProtected).toBe(false);
+        expect(resolved.methods.find(m => m.name === 'onEvent')!.isProtected).toBe(true);
+        expect(resolved.superClasses).toEqual(['com.test.Base', 'java.lang.Object']);
+    });
+
+    test('a peer that sends neither (an older BBjServices) gives no protected members and no superclasses', async () => {
+        const { interop } = createCountingInteropServices();
+        interop.scripts.set('com.test.Old', () => ({
+            packageName: 'com.test',
+            fields: [rawField('count', 'int')],
+            methods: [rawMethod('run', 'void')],
+            constructors: [],
+        } as unknown as Omit<RawClassInfo, 'name'>));
+
+        const resolved = await interop.resolveClassByName('com.test.Old');
+
+        expect(resolved.fields[0].isProtected).toBe(false);
+        expect(resolved.methods[0].isProtected).toBe(false);
+        expect(resolved.superClasses).toEqual([]);
+    });
+});
+
 describe('the class-level error field is truncated or replaced, never rejected', () => {
     test('an oversized error string is truncated with the marker', async () => {
         const { interop } = createCountingInteropServices();
