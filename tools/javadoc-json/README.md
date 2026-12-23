@@ -23,8 +23,11 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
 
 ## What it does
 
-- Every type of the packages in `packages.txt`, with its methods (constructors are left out;
-  the language server does not look them up).
+- Every public type of the packages in `packages.txt`, with the methods BBj code can call:
+  public and protected (a BBj class that extends the type can call or override a protected
+  method); interface members unless private. Private and package-private methods and
+  non-public types are left out (bug 35686, Stephan 2026-12-23); `--all-visibility` keeps them.
+  Constructors are left out too (the language server does not look them up).
 - Methods a type inherits from the types it extends or implements are listed on the type too,
   with the description of the declaring type (BBjWindow lists BBjControl's methods).
   Supertypes in `com.basis.bbj.proxyif` are read for this but not written out.
@@ -39,6 +42,11 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
     `BBjEditBox::setMaxLength`). It is used for both names, but only where no other page has one.
 
 ## Checking a change
+
+`test.sh` runs `test/GeneratorTest.java` on the small source tree in `test/fixture`: which
+methods and types are written, inherited methods with the base class's description (also from
+a package-private base class), block tags as text. The language-server side (hover on an
+inherited method) is `bbj-vscode/test/hover-java-inherited.test.ts`.
 
 `compare.py OLD_DIR NEW_DIR` lists per package the classes and methods (by name and number of
 parameters) that are missing or extra, and the descriptions lost or gained.

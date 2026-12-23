@@ -140,6 +140,10 @@ public class JavadocJson {
         }
         addInherited(byPackage, lookupOnly);
         if (onlyPackages != null) byPackage.keySet().retainAll(onlyPackages);
+        if (!all) {
+            byPackage.values().forEach(types -> types.removeIf(t -> !t.isPublic()));
+            byPackage.values().removeIf(List::isEmpty);
+        }
         for (var e : byPackage.entrySet()) {
             Path f = out.resolve(e.getKey() + ".json");
             Files.writeString(f, toJson(e.getKey(), e.getValue()), StandardCharsets.UTF_8);
@@ -180,8 +184,9 @@ public class JavadocJson {
     }
 
     static Type type(CompilationUnitTree cu, ClassTree ct, DocTrees docTrees, boolean all) {
+        // Non-public types are parsed too, because a public type inherits their public methods,
+        // but they are not written out (main).
         boolean pub = ct.getModifiers().getFlags().contains(Modifier.PUBLIC);
-        if (!pub && !all) return null;
         boolean iface = ct.getKind() == Tree.Kind.INTERFACE || ct.getKind() == Tree.Kind.ANNOTATION_TYPE;
         List<String> ext = new ArrayList<>();
         if (ct.getExtendsClause() != null) ext.add(ct.getExtendsClause().toString());
@@ -191,7 +196,10 @@ public class JavadocJson {
             if (!(m instanceof MethodTree mt)) continue;
             if (mt.getReturnType() == null) continue; // constructor
             var flags = mt.getModifiers().getFlags();
-            boolean visible = iface ? !flags.contains(Modifier.PRIVATE) : flags.contains(Modifier.PUBLIC);
+            // What BBj code can call: public, and protected for a BBj class that extends the type
+            // (bug 35686, Stephan 2026-12-23). Interface members are public unless private.
+            boolean visible = iface ? !flags.contains(Modifier.PRIVATE)
+                : flags.contains(Modifier.PUBLIC) || flags.contains(Modifier.PROTECTED);
             if (!visible && !all) continue;
             List<Param> params = mt.getParameters().stream()
                 .map(p -> new Param(p.getName().toString(), p.getType().toString())).toList();

@@ -123,6 +123,8 @@ export class JavaInteropTestService extends JavaInteropService {
             createJavaLangStringSimpleNameClass(this.classpath),
             createJavaLangClassClass(this.classpath),
             createSysGuiClass(this.classpath),
+            createControlClass(this.classpath),
+            createButtonClass(this.classpath),
             createJavaLangObjectClass(this.classpath),
             createJavaUtilDateClass(this.classpath),
             createJavaUtilListClass(this.classpath),
@@ -498,6 +500,45 @@ function createSysGuiClass(container: Classpath): JavaClass {
             { name: 'p_text', type: 'java.lang.String' },
             { name: 'p_flags', type: 'int' }
         ])
+    ]
+    return clazz
+}
+
+function createTestClass(container: Classpath, simpleName: string): JavaClass {
+    return {
+        $type: JavaClass.$type,
+        name: `com.test.${simpleName}`,
+        // canonical name, see createSysGuiClass
+        simpleName: `com.test.${simpleName}`,
+        packageName: 'com.test',
+        $container: container,
+        $containerProperty: 'classes',
+        classes: [],
+        fields: [],
+        methods: [],
+        constructors: [],
+        deprecated: false
+    } as JavaClass
+}
+
+// A base class and a subclass à la BBjControl / BBjButton (bug 35686): the interop service
+// reflects with Class.getMethods(), so the subclass lists the public methods it inherits as
+// its own members, and the javadoc lookup searches the subclass's javadoc entry.
+function createControlClass(container: Classpath): JavaClass {
+    const clazz = createTestClass(container, 'Control')
+    clazz.methods = [
+        makeMethod(clazz, 'isDestroyed', 'boolean'),
+        makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }])
+    ]
+    return clazz
+}
+
+function createButtonClass(container: Classpath): JavaClass {
+    const clazz = createTestClass(container, 'Button')
+    clazz.methods = [
+        makeMethod(clazz, 'click', 'void'),
+        makeMethod(clazz, 'isDestroyed', 'boolean'),
+        makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }])
     ]
     return clazz
 }
