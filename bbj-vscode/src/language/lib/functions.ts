@@ -275,6 +275,15 @@ The ERR() function does one of the following:
 ERR(code: int): int
 
 /@@
+\`EVAL(str{,expr}{,ERR=lineref})\`
+
+In BBj 16.00 and higher, the EVAL() function compiles and evaluates the expression in str and returns its value, which can be of any type (string, numeric, or object).
+Error branches in str are not taken if an error occurs while evaluating the expression.
+The optional second argument is a default value that is returned if evaluating the expression fails.
+@/
+EVAL(expression: string, default_value?: any, ERR?!:lineref): any
+
+/@@
 \`ERRMES(int{,str}{,ERR=lineref})\`
 
 The ERRMES() function returns the error message associated with a given error code provided by the int parameter.
@@ -929,6 +938,14 @@ TSK(0) returns the first ALIAS, TSK(1) the second, and so on.
 TSK(alias_index: int, ERR?!:lineref): string
 
 /@@
+\`VECTOR(arrayname{,ERR=lineref})\`
+
+In BBj 16.00 and higher, the VECTOR() function returns a BBjVector containing the array elements from the specified array.
+The array is written with empty brackets or ALL, for example VECTOR(array$[]) or VECTOR(array$[ALL]).
+@/
+VECTOR(array: any, ERR?!:lineref): object
+
+/@@
 \`UPK(str{,ERR=lineref})\`
 
 The UPK() function returns a numeric result from the packed data in str. It is assumed that str was created by the PCK() function.
@@ -941,6 +958,13 @@ UPK(packed_data: string, ERR?!:lineref): num
 The WINFIRST() function returns a window context ID that can be used by the WININFO() function to obtain information about the referenced window.
 @/
 WINFIRST(sysguichan: sysgui, ERR?!:lineref): string
+
+/@@
+\`WEBFORJAPI()\`
+
+The WEBFORJAPI() function returns the WebforjAPI object of the current BBj program.
+@/
+WEBFORJAPI(): object
 
 /@@
 \`WININFO(sysgui,contextid{,ERR=lineref}{,END=lineref})\`

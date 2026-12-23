@@ -1,5 +1,6 @@
 import { EmptyFileSystem } from 'langium';
 import { beforeAll, describe, expect, test } from 'vitest';
+import { parseHelper } from 'langium/test';
 import { isLibEventType, isLibFunction } from '../src/language/generated/ast.js';
 import { createBBjTestServices } from './bbj-test-module.js';
 import { initializeWorkspace } from './test-helper.js';
@@ -44,6 +45,25 @@ describe('builtin functions library', () => {
         for (const name of ['NFIELD', 'TIME', 'TMPL', 'SGN', 'SQR', 'RESINFO', 'WININFO']) {
             expect(names, `expected ${name} to be defined`).toContain(name);
         }
+    });
+
+    // Each line passes bbjcpl -t -N -X; before, all of them warned "Could not resolve reference".
+    test.each([
+        'dim a$[10]\nv! = vector(a$[])\nprint v!',
+        'dim a[10]\nv! = VECTOR(a[all],err=*next)',
+        'x! = eval("new Integer(42)")',
+        'a$="b"\nprint eval("a$","oops")',
+        'print eval("sqr(-1)","oops",err=*next)',
+        'w! = webforjapi()',
+    ])('VECTOR, EVAL and WEBFORJAPI are known functions: %s', async code => {
+        const document = await parseHelper(services.BBj)(code + '\n', { validation: true });
+        expect((document.diagnostics ?? []).map(d => d.message)).toEqual([]);
+    });
+
+    // They compile, but the engine always throws "obsolete": the warning is right.
+    test.each(['x! = get_sysgui()', 'x! = get_filesystem()'])('obsolete function keeps its warning: %s', async code => {
+        const document = await parseHelper(services.BBj)(code + '\n', { validation: true });
+        expect((document.diagnostics ?? []).map(d => d.message).join()).toContain('Could not resolve reference');
     });
 
     /**
