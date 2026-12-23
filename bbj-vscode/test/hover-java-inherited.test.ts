@@ -13,6 +13,8 @@ import { initializeWorkspace } from './test-helper.js';
  * (Class.getMethods()), and the javadoc lookup uses the class the member belongs to, so the
  * javadoc files list inherited methods on each subclass with the base class's text; the
  * generator in tools/javadoc-json does that (BBjButton lists BBjControl's methods).
+ * Fields the same way (BBjThinClient.USER_PROPERTIES_COOKIES; the generator writes them since
+ * the fields were found missing, 2026-12-23).
  * Fixture: com.test.Control and com.test.Button in bbj-test-module.ts.
  */
 const javadocJson = {
@@ -20,7 +22,7 @@ const javadocJson = {
     classes: [
         {
             name: 'Control',
-            fields: [],
+            fields: [{ name: 'MODE_TEXT', docu: 'Shows the text only.' }],
             methods: [
                 { name: 'isDestroyed', docu: 'Returns whether the control has been destroyed.', params: [] },
                 { name: 'setText', docu: 'Sets the text of the control.', params: [{ name: 'p_text', type: 'String' }] }
@@ -28,7 +30,8 @@ const javadocJson = {
         },
         {
             name: 'Button',
-            fields: [],
+            // inherited from Control, as the generator writes it
+            fields: [{ name: 'MODE_TEXT', docu: 'Shows the text only.' }],
             methods: [
                 { name: 'click', docu: 'Clicks the button.', params: [] },
                 // inherited from Control, as the generator writes them
@@ -120,5 +123,20 @@ classend
 `, '#setT');
         expect(value).toContain('setText(String p_text)');
         expect(value).toContain('Sets the text of the control.');
+    });
+
+    test('a Java field shows its javadoc, also inherited by the subclass', async () => {
+        const own = await hoverAt(`
+use com.test.Control
+declare Control c!
+x = c!.MODE_TEXT
+`, 'c!.MODE');
+        expect(own).toContain('Shows the text only.');
+        const inherited = await hoverAt(`
+use com.test.Button
+declare Button b!
+x = b!.MODE_TEXT
+`, 'b!.MODE');
+        expect(inherited).toContain('Shows the text only.');
     });
 });

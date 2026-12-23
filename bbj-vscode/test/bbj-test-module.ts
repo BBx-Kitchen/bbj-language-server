@@ -530,6 +530,7 @@ function createControlClass(container: Classpath): JavaClass {
         makeMethod(clazz, 'isDestroyed', 'boolean'),
         makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }])
     ]
+    clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true })]
     return clazz
 }
 
@@ -540,6 +541,8 @@ function createButtonClass(container: Classpath): JavaClass {
         makeMethod(clazz, 'isDestroyed', 'boolean'),
         makeMethod(clazz, 'setText', 'void', [{ name: 'p_text', type: 'java.lang.String' }])
     ]
+    // Class.getFields() lists inherited public fields on the subclass too
+    clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true })]
     return clazz
 }
 
