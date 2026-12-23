@@ -93,7 +93,8 @@ class Flare {
             last = l.end();
         }
         sb.append(html.substring(last));
-        String s = sb.toString().replaceAll("(?i)<p(\\s[^>]*)?>|<br\\s*/?>", "\u0000");
+        // Paragraphs: <p>, <br>, and the h2 of a "Note:" box, which stands on its own line.
+        String s = sb.toString().replaceAll("(?i)<p(\\s[^>]*)?>|<br\\s*/?>|<h2[^>]*>|</h2>", "\u0000");
         String[] paras = text(s).split("\u0000");
         List<String> out = new ArrayList<>();
         for (String p : paras) {
