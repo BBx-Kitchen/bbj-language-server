@@ -24,8 +24,12 @@ public class JavadocJson {
         String key() { return name + params.stream().map(p -> erase(p.type())).collect(Collectors.joining(",", "(", ")")); }
         Method withDocu(String d) { return new Method(name, d, params, returnType); }
     }
-    record Type(String name, String docu, List<String> ext, List<Method> methods, boolean isPublic) {
-        Type withDocu(String d) { return new Type(name, d, ext, methods, isPublic); }
+    record Field(String name, String docu) {
+        Field withDocu(String d) { return new Field(name, d); }
+    }
+    record Type(String name, String docu, List<String> ext, List<Field> fields, List<Method> constructors,
+                List<Method> methods, boolean isPublic) {
+        Type withMembers(String d, List<Field> f, List<Method> m) { return new Type(name, d, ext, f, constructors, m, isPublic); }
     }
 
     static String erase(String type) {
@@ -52,8 +56,13 @@ public class JavadocJson {
                     String d = idx.methods().get(lc + "::" + m.name().toLowerCase());
                     ms.add(d != null ? m.withDocu(d) : m);
                 }
+                List<Field> fs = new ArrayList<>();
+                for (Field f : t.fields()) {
+                    String d = idx.methods().get(lc + "::" + f.name().toLowerCase());
+                    fs.add(d != null ? f.withDocu(d) : f);
+                }
                 String cd = idx.classes().get(lc);
-                types.set(i, new Type(t.name(), cd != null ? cd : t.docu(), t.ext(), ms, t.isPublic()));
+                types.set(i, t.withMembers(cd != null ? cd : t.docu(), fs, ms));
             }
         }
     }
@@ -62,7 +71,8 @@ public class JavadocJson {
      * Adds to each type the methods it inherits from the types it extends or implements, as the
      * shipped files do (BBjWindow lists BBjControl's methods). Supertypes are found by simple name
      * across all generated packages, the type's own package first; the inherited entry keeps the
-     * description of the type that declares it. A method the type declares itself wins.
+     * description of the type that declares it. A method the type declares itself wins. Fields
+     * (interface constants such as BBjThinClient.USER_PROPERTIES_COOKIES) are inherited the same way.
      */
     static void addInherited(Map<String, List<Type>> byPackage, Map<String, List<Type>> lookupOnly) {
         Map<String, Map<String, Type>> byPkgName = new HashMap<>();
@@ -78,22 +88,25 @@ public class JavadocJson {
             for (int i = 0; i < types.size(); i++) {
                 Type t = types.get(i);
                 Map<String, Method> all = new LinkedHashMap<>();
+                Map<String, Field> allFields = new LinkedHashMap<>();
                 t.methods().forEach(m -> all.putIfAbsent(m.key(), m));
-                collect(t, e.getKey(), byPkgName, byName, all, new HashSet<>(Set.of(t.name())));
-                types.set(i, new Type(t.name(), t.docu(), t.ext(), new ArrayList<>(all.values()), t.isPublic()));
+                t.fields().forEach(f -> allFields.putIfAbsent(f.name(), f));
+                collect(t, e.getKey(), byPkgName, byName, all, allFields, new HashSet<>(Set.of(t.name())));
+                types.set(i, t.withMembers(t.docu(), new ArrayList<>(allFields.values()), new ArrayList<>(all.values())));
             }
         }
     }
 
     static void collect(Type t, String pkg, Map<String, Map<String, Type>> byPkgName, Map<String, Type> byName,
-                        Map<String, Method> all, Set<String> seen) {
+                        Map<String, Method> all, Map<String, Field> allFields, Set<String> seen) {
         for (String ext : t.ext()) {
             String n = erase(ext);
             if (!seen.add(n)) continue;
             Type sup = byPkgName.getOrDefault(pkg, Map.of()).getOrDefault(n, byName.get(n));
             if (sup == null) continue;
             sup.methods().forEach(m -> all.putIfAbsent(m.key(), m));
-            collect(sup, pkg, byPkgName, byName, all, seen);
+            sup.fields().forEach(f -> allFields.putIfAbsent(f.name(), f));
+            collect(sup, pkg, byPkgName, byName, all, allFields, seen);
         }
     }
 
@@ -191,21 +204,33 @@ public class JavadocJson {
         List<String> ext = new ArrayList<>();
         if (ct.getExtendsClause() != null) ext.add(ct.getExtendsClause().toString());
         ct.getImplementsClause().forEach(i -> ext.add(i.toString()));
-        List<Method> methods = new ArrayList<>();
+        List<Method> methods = new ArrayList<>(), constructors = new ArrayList<>();
+        List<Field> fields = new ArrayList<>();
         for (Tree m : ct.getMembers()) {
-            if (!(m instanceof MethodTree mt)) continue;
-            if (mt.getReturnType() == null) continue; // constructor
-            var flags = mt.getModifiers().getFlags();
+            ModifiersTree mods = m instanceof MethodTree mt ? mt.getModifiers()
+                : m instanceof VariableTree vt ? vt.getModifiers() : null;
+            if (mods == null) continue;
+            var flags = mods.getFlags();
             // What BBj code can call: public, and protected for a BBj class that extends the type
             // (bug 35686, Stephan 2026-12-23). Interface members are public unless private.
             boolean visible = iface ? !flags.contains(Modifier.PRIVATE)
                 : flags.contains(Modifier.PUBLIC) || flags.contains(Modifier.PROTECTED);
             if (!visible && !all) continue;
+            if (m instanceof VariableTree vt) {
+                fields.add(new Field(vt.getName().toString(), docu(cu, vt, docTrees)));
+                continue;
+            }
+            MethodTree mt = (MethodTree) m;
             List<Param> params = mt.getParameters().stream()
                 .map(p -> new Param(p.getName().toString(), p.getType().toString())).toList();
-            methods.add(new Method(mt.getName().toString(), docu(cu, mt, docTrees), params, mt.getReturnType().toString()));
+            if (mt.getReturnType() == null) {
+                // Constructor; the hand-made files had them as methods named <init> (unused by the editor).
+                constructors.add(new Method(ct.getSimpleName().toString(), docu(cu, mt, docTrees), params, null));
+            } else {
+                methods.add(new Method(mt.getName().toString(), docu(cu, mt, docTrees), params, mt.getReturnType().toString()));
+            }
         }
-        return new Type(ct.getSimpleName().toString(), docu(cu, ct, docTrees), ext, methods, pub);
+        return new Type(ct.getSimpleName().toString(), docu(cu, ct, docTrees), ext, fields, constructors, methods, pub);
     }
 
     static String docu(CompilationUnitTree cu, Tree t, DocTrees docTrees) {
@@ -238,6 +263,8 @@ public class JavadocJson {
                 default -> { continue; }
             }
             String line = tb.toString().replaceAll("\\s+", " ").replaceFirst(": [:\\-\u2013\u2014]+ *", ": ").trim();
+            // A tag without text: "Parameter p_x" alone, as the hand-made files listed it; others dropped.
+            if (line.endsWith(":") && line.startsWith("Parameter ")) line = line.substring(0, line.length() - 1);
             if (!line.endsWith(":")) tags.append("\n\n").append(line);
         }
         String all = deprecated + sb.toString() + tags;
@@ -283,18 +310,15 @@ public class JavadocJson {
         for (int i = 0; i < types.size(); i++) {
             Type t = types.get(i);
             if (i > 0) sb.append(',');
-            sb.append("{\"name\":").append(q(t.name())).append(",\"docu\":").append(q(t.docu()))
-              .append(",\"fields\":[],\"constructors\":[],\"methods\":[");
-            for (int j = 0; j < t.methods().size(); j++) {
-                Method m = t.methods().get(j);
+            sb.append("{\"name\":").append(q(t.name())).append(",\"docu\":").append(q(t.docu())).append(",\"fields\":[");
+            for (int j = 0; j < t.fields().size(); j++) {
                 if (j > 0) sb.append(',');
-                sb.append("{\"name\":").append(q(m.name())).append(",\"docu\":").append(q(m.docu())).append(",\"params\":[");
-                for (int k = 0; k < m.params().size(); k++) {
-                    if (k > 0) sb.append(',');
-                    sb.append("{\"name\":").append(q(m.params().get(k).name())).append(",\"type\":").append(q(m.params().get(k).type())).append('}');
-                }
-                sb.append("],\"returnType\":").append(q(m.returnType())).append('}');
+                sb.append("{\"name\":").append(q(t.fields().get(j).name())).append(",\"docu\":").append(q(t.fields().get(j).docu())).append('}');
             }
+            sb.append("],\"constructors\":[");
+            methods(sb, t.constructors());
+            sb.append("],\"methods\":[");
+            methods(sb, t.methods());
             sb.append("]");
             if (!t.ext().isEmpty()) {
                 sb.append(",\"extends\":[").append(t.ext().stream().map(JavadocJson::q).collect(Collectors.joining(","))).append(']');
@@ -302,6 +326,21 @@ public class JavadocJson {
             sb.append('}');
         }
         return sb.append("]}").toString();
+    }
+
+    static void methods(StringBuilder sb, List<Method> ms) {
+        for (int j = 0; j < ms.size(); j++) {
+            Method m = ms.get(j);
+            if (j > 0) sb.append(',');
+            sb.append("{\"name\":").append(q(m.name())).append(",\"docu\":").append(q(m.docu())).append(",\"params\":[");
+            for (int k = 0; k < m.params().size(); k++) {
+                if (k > 0) sb.append(',');
+                sb.append("{\"name\":").append(q(m.params().get(k).name())).append(",\"type\":").append(q(m.params().get(k).type())).append('}');
+            }
+            sb.append(']');
+            if (m.returnType() != null) sb.append(",\"returnType\":").append(q(m.returnType()));
+            sb.append('}');
+        }
     }
 
     static String q(String s) {

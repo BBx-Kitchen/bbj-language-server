@@ -27,14 +27,23 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
   public and protected (a BBj class that extends the type can call or override a protected
   method); interface members unless private. Private and package-private methods and
   non-public types are left out (bug 35686, Stephan 2026-12-23); `--all-visibility` keeps them.
-  Constructors are left out too (the language server does not look them up).
-- Methods a type inherits from the types it extends or implements are listed on the type too,
-  with the description of the declaring type (BBjWindow lists BBjControl's methods).
+- Fields by the same rules (interface constants such as `BBjThinClient.USER_PROPERTIES_COOKIES`,
+  enum constants), and constructors (public and protected) under `constructors`. The hand-made
+  files had constructors as methods named `<init>`; the language server does not look
+  constructors up yet.
+- Methods and fields a type inherits from the types it extends or implements are listed on the
+  type too, with the description of the declaring type (BBjWindow lists BBjControl's methods).
+  Constructors are not inherited.
   Supertypes in `com.basis.bbj.proxyif` are read for this but not written out.
 - Description: the Flare page first (a page titled `BBjWindow` or `BBjWindow::addButton`,
   `Interface X::y` for interfaces; the section under the heading `Description`), else the source
-  javadoc, with `@param`, `@return`, `@throws` and `@deprecated` as plain-text paragraphs.
+  javadoc, with `@param`, `@return`, `@throws` and `@deprecated` as plain-text paragraphs
+  (an `@param` without text stays as `Parameter p_x`, as the hand-made files listed it).
+  The Flare description runs to the next `h2` heading, but includes a `Note:` box (a
+  `div class="note"` with its own `h2`). Pages are `.htm` and, for about 130 newer ones, `.html`.
 - Flare pages that need a rule:
+  - A class page title can be `BBjPrintPreview Methods`, `BBjHttpSession (Deprecated)` or
+    `BBjWebManager / BBjBuiManager` (one page for both names).
   - BBjBuiManager has no pages of its own: BBjWebManager (which extends it and adds nothing)
     is its current name, and its pages are used (`PAGE_NAME` in `JavadocJson.java`).
   - A page named `Class_method.htm` whose title names another method of the class has a
@@ -49,7 +58,10 @@ a package-private base class), block tags as text. The language-server side (hov
 inherited method) is `bbj-vscode/test/hover-java-inherited.test.ts`.
 
 `compare.py OLD_DIR NEW_DIR` lists per package the classes and methods (by name and number of
-parameters) that are missing or extra, and the descriptions lost or gained.
+parameters) that are missing or extra, and the descriptions lost or gained; at the end the class
+descriptions, fields and constructor descriptions lost, one per line. Against the hand-made
+files (`git archive 4139941c^ examples/javadoc`) all of these are 0 as of 2026-12-23; the
+methods missing there are private and package-private.
 
 ## Jenkins
 

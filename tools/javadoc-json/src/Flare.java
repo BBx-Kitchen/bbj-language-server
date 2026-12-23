@@ -19,7 +19,8 @@ class Flare {
     record Index(Map<String, String> classes, Map<String, String> methods) {}
 
     static final Pattern H1 = Pattern.compile("<h1[^>]*>(.*?)</h1>", Pattern.DOTALL);
-    static final Pattern DESC = Pattern.compile("<h2[^>]*>\\s*Descriptions?\\s*</h2>(.*?)(?=<h2|</body>)", Pattern.DOTALL);
+    /** The section ends at the next h2, except a "Note:" box inside it (div class="note" with its own h2). */
+    static final Pattern DESC = Pattern.compile("<h2[^>]*>\\s*Descriptions?\\s*</h2>(.*?)(?=<h2(?![^>]*>\\s*Notes?\\s*:?\\s*</h2>)|</body>)", Pattern.DOTALL);
     static final Pattern LINK = Pattern.compile("<a\\s[^>]*?href=\"([^\"]+)\"[^>]*>(.*?)</a>", Pattern.DOTALL);
     static final Pattern IDENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -28,7 +29,8 @@ class Flare {
         Map<String, String> classes = new HashMap<>(), methods = new HashMap<>(), doubtful = new LinkedHashMap<>();
         List<Path> pages;
         try (Stream<Path> s = Files.walk(content)) {
-            pages = s.filter(p -> p.toString().endsWith(".htm")).sorted().toList();
+            // Most pages are .htm; about 130 newer ones are .html (BBjPrintPreviewBuilder, BBjForm).
+            pages = s.filter(p -> p.toString().endsWith(".htm") || p.toString().endsWith(".html")).sorted().toList();
         }
         for (Path page : pages) {
             String html;
@@ -56,7 +58,7 @@ class Flare {
                 // either the title or the file name is a copy-paste error (bbjeditbox_getmaxlength.htm
                 // is titled BBjEditBox::setMaxLength, BBjLDAPEntry::getAttributeValues is in
                 // bbjldapentry_getattributevalue.htm). Such a page fills only keys no other page has.
-                String stem = page.getFileName().toString().replaceFirst("\\.htm$", "");
+                String stem = page.getFileName().toString().replaceFirst("\\.html?$", "");
                 int us = stem.lastIndexOf('_');
                 String fileMethod = us > 0 && stem.substring(0, us).equalsIgnoreCase(cls) ? stem.substring(us + 1).toLowerCase() : null;
                 if (fileMethod != null && !fileMethod.equals(m.toLowerCase()) && IDENT.matcher(fileMethod).matches()) {
@@ -65,8 +67,13 @@ class Flare {
                 } else {
                     methods.putIfAbsent(key, docu);
                 }
-            } else if (IDENT.matcher(title).matches()) {
-                classes.putIfAbsent(title.toLowerCase(), docu);
+            } else {
+                // Class titles: "BBjWindow", also "BBjPrintPreview Methods", "BBjHttpSession (Deprecated)",
+                // "BBjWebManager / BBjBuiManager" (one page for both names).
+                String t = title.replaceFirst("\\s*\\(Deprecated\\)$", "").replaceFirst("\\s+Methods$", "");
+                for (String name : t.split("\\s*/\\s*")) {
+                    if (IDENT.matcher(name).matches()) classes.putIfAbsent(name.toLowerCase(), docu);
+                }
             }
         }
         doubtful.forEach(methods::putIfAbsent);
