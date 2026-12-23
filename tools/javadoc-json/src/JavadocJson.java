@@ -34,12 +34,19 @@ public class JavadocJson {
         return dot >= 0 ? t.substring(dot + 1) : t;
     }
 
+    /**
+     * Types documented under another name. BBjWebManager is the current name of BBjBuiManager
+     * (it extends BBjBuiManager and adds nothing); the documentation has only BBjWebManager pages,
+     * kept in the folder bui/BBjBuiManager.
+     */
+    static final Map<String, String> PAGE_NAME = Map.of("bbjbuimanager", "bbjwebmanager");
+
     /** Flare page text first, the source javadoc where the documentation has no page. */
     static void applyFlare(Map<String, List<Type>> byPackage, Flare.Index idx) {
         for (List<Type> types : byPackage.values()) {
             for (int i = 0; i < types.size(); i++) {
                 Type t = types.get(i);
-                String lc = t.name().toLowerCase();
+                String lc = PAGE_NAME.getOrDefault(t.name().toLowerCase(), t.name().toLowerCase());
                 List<Method> ms = new ArrayList<>();
                 for (Method m : t.methods()) {
                     String d = idx.methods().get(lc + "::" + m.name().toLowerCase());
@@ -198,7 +205,35 @@ public class JavadocJson {
         if (dc == null) return "";
         StringBuilder sb = new StringBuilder();
         for (DocTree d : dc.getFullBody()) render(d, sb);
-        return sb.toString().replaceAll("[ \\t]*\\n[ \\t]*", "\n").replaceAll("\\n{3,}", "\n\n").trim();
+        // Block tags as plain text, one paragraph each: the hover escapes Markdown (issue #524).
+        StringBuilder tags = new StringBuilder(), deprecated = new StringBuilder();
+        for (DocTree b : dc.getBlockTags()) {
+            StringBuilder tb = new StringBuilder();
+            switch (b.getKind()) {
+                case PARAM -> {
+                    ParamTree p = (ParamTree) b;
+                    tb.append("Parameter ").append(p.isTypeParameter() ? "<" + p.getName() + ">" : p.getName()).append(": ");
+                    p.getDescription().forEach(x -> render(x, tb));
+                }
+                case RETURN -> { tb.append("Returns: "); ((com.sun.source.doctree.ReturnTree) b).getDescription().forEach(x -> render(x, tb)); }
+                case THROWS, EXCEPTION -> {
+                    ThrowsTree th = (ThrowsTree) b;
+                    tb.append("Throws ").append(th.getExceptionName()).append(": ");
+                    th.getDescription().forEach(x -> render(x, tb));
+                }
+                case DEPRECATED -> {
+                    deprecated.append("Deprecated: ");
+                    ((DeprecatedTree) b).getBody().forEach(x -> render(x, deprecated));
+                    deprecated.append("\n\n");
+                    continue;
+                }
+                default -> { continue; }
+            }
+            String line = tb.toString().replaceAll("\\s+", " ").replaceFirst(": [:\\-\u2013\u2014]+ *", ": ").trim();
+            if (!line.endsWith(":")) tags.append("\n\n").append(line);
+        }
+        String all = deprecated + sb.toString() + tags;
+        return all.replaceAll("[ \\t]*\\n[ \\t]*", "\n").replaceAll("\\n{3,}", "\n\n").trim();
     }
 
     static void render(DocTree d, StringBuilder sb) {
