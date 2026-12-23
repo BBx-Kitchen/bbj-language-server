@@ -17,7 +17,6 @@ classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
 "$javac" -d "$classes" "$here"/src/*.java
 "$java" -cp "$classes" JavadocJson \
-    --all-visibility \
     --flare "$3" \
     --packages "$here/packages.txt" \
     --prefix com.basis.bbj.proxies --prefix com.basis.util --prefix com.basiscomponents \
