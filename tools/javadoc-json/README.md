@@ -35,3 +35,20 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
 
 `compare.py OLD_DIR NEW_DIR` lists per package the classes and methods (by name and number of
 parameters) that are missing or extra, and the descriptions lost or gained.
+
+## Jenkins
+
+`jenkins.sh` is the job: it checks out the three trunk folders it reads (`com/basis/bbj/proxies`,
+`com/basis/bbj/proxyif`, `com/basis/util`, sparse), clones components and bbjdocs (shallow; kept
+in `.javadoc-json-work` and updated on later runs), runs `generate.sh`, and copies the files plus
+`SOURCES.txt` (the input revisions) to `javadoc-json-artifacts/`.
+
+```sh
+tools/javadoc-json/jenkins.sh            # files as build artifacts only, nothing committed
+tools/javadoc-json/jenkins.sh --push     # also commit examples/javadoc and push to origin main if it changed
+```
+
+The commit message names the input revisions and carries `[skip ci]`, so it publishes no preview
+build. The job needs svn, git, JDK 21, read access to bbjdocs over ssh, and for `--push` a
+credential that can push to BBx-Kitchen/bbj-language-server. `jenkins.sh --help` lists the options
+and the environment variables for other sources.
