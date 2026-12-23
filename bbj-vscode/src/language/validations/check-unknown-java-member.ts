@@ -10,6 +10,7 @@ import {
     NamedElement,
     isArrayDecl,
     isAssignment,
+    isBbjClass,
     isCastExpression,
     isConstructorCall,
     isJavaClass,
@@ -20,7 +21,7 @@ import {
 } from '../generated/ast.js';
 
 import { isTemplateStringArray } from '../bbj-scope-local.js';
-import { canUseProtectedMembers } from '../java-protected-access.js';
+import { canUseProtectedMembers, javaSuperclassOf } from '../java-protected-access.js';
 import type { JavaInteropService } from '../java-interop.js';
 
 /** Diagnostic code carried by every Error this check emits. */
@@ -176,6 +177,22 @@ export function hasCertainReceiverType(receiver: Expression, depth = 0): boolean
     return false;
 }
 
+/** Reports `memberCall` when its member is a protected one of `javaClass`; true when it did. */
+function reportProtectedMember(memberCall: MemberCall, memberText: string, javaClass: JavaClass, accept: ValidationAcceptor): boolean {
+    const isMatch = (m: { name: string, isProtected?: boolean }) =>
+        m.isProtected === true && m.name.toLowerCase() === memberText.toLowerCase();
+    const isMethod = javaClass.methods.some(isMatch);
+    if (!isMethod && !javaClass.fields.some(isMatch)) {
+        return false;
+    }
+    accept('error', `${isMethod ? 'Method' : 'Field'} '${memberText}' is protected in ${javaClass.name}: only a BBj class that extends it can use it`, {
+        node: memberCall,
+        property: 'member',
+        data: { code: UNKNOWN_JAVA_MEMBER_CODE }
+    });
+    return true;
+}
+
 /**
  * Reports a method call or field read that does not exist on a fully resolved Java class as an
  * Error the diagnostic hierarchy cannot hide -- every uncertain receiver keeps today's linking
@@ -213,6 +230,16 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
         return;
     }
     const receiverType = typeInferer.getType(receiver);
+    if (isBbjClass(receiverType)) {
+        // A BBj receiver keeps the linking Warning for an unknown member. The one certain case is
+        // a protected member of the Java class it extends, used outside (bug 35686): the scope
+        // left it out, so say why.
+        const javaSuper = javaSuperclassOf(receiverType, undefined);
+        if (isFullyResolvedJavaClass(javaSuper) && hasCertainReceiverType(receiver)) {
+            reportProtectedMember(memberCall, memberText, javaSuper, accept);
+        }
+        return;
+    }
     if (!isFullyResolvedJavaClass(receiverType)) {
         return;
     }
@@ -242,14 +269,7 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
     if (fieldMatch) {
         return;
     }
-    const protectedMatch = [...receiverType.methods, ...receiverType.fields].find(m => m.isProtected && m.name.toLowerCase() === memberTextLower);
-    if (protectedMatch) {
-        const kind = receiverType.methods.includes(protectedMatch as never) ? 'Method' : 'Field';
-        accept('error', `${kind} '${memberText}' is protected in ${receiverType.name}: only a BBj class that extends it can use it`, {
-            node: memberCall,
-            property: 'member',
-            data: { code: UNKNOWN_JAVA_MEMBER_CODE }
-        });
+    if (reportProtectedMember(memberCall, memberText, receiverType, accept)) {
         return;
     }
     // A nested class reference (e.g. `Tree.Kind`, a real Java member class) is not a method or

@@ -85,7 +85,20 @@ classend
 
     test('in a program: not on an instance of the BBj subclass', async () => {
         const source = okButton('        x = 1') + 'declare OkButton o!\no! = new OkButton()\no!.onEvent()\n';
-        expect((await linked(source, 'onEvent')).resolved).toBe(false);
+        const { resolved, diagnostics } = await linked(source, 'onEvent');
+        expect(resolved).toBe(false);
+        const errors = diagnostics.filter(d => d.data?.code === UNKNOWN_JAVA_MEMBER_CODE);
+        expect(errors.map(d => Diagnostic.getMessageString(d))).toEqual([expect.stringContaining("Method 'onEvent' is protected in")]);
+        // The Error replaces the linking Warning on the same reference.
+        expect(diagnostics.filter(d => Diagnostic.getMessageString(d).includes('Could not resolve reference'))).toHaveLength(0);
+    });
+
+    test('an unknown member of a BBj subclass keeps the linking Warning', async () => {
+        const source = okButton('        x = 1') + 'declare OkButton o!\no! = new OkButton()\no!.noSuchThing()\n';
+        const { resolved, diagnostics } = await linked(source, 'noSuchThing');
+        expect(resolved).toBe(false);
+        expect(diagnostics.filter(d => d.data?.code === UNKNOWN_JAVA_MEMBER_CODE)).toHaveLength(0);
+        expect(diagnostics.some(d => Diagnostic.getMessageString(d).includes('noSuchThing'))).toBe(true);
     });
 
     test('in a BBj class that does not extend it', async () => {
