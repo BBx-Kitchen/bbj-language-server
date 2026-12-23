@@ -37,3 +37,7 @@ logs/security/
 
 # GSD runtime artifacts
 .gsd/
+
+# javadoc JSON Jenkins job (tools/javadoc-json/jenkins.sh)
+/.javadoc-json-work/
+/javadoc-json-artifacts/
