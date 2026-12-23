@@ -181,6 +181,7 @@ function sanitizeMemberArray(
             sanitizeBooleanFlag(member, 'isDeprecated', `${path}.isDeprecated`, notes);
             if (sanitizeIsStatic) {
                 sanitizeBooleanFlag(member, 'isStatic', `${path}.isStatic`, notes);
+                sanitizeBooleanFlag(member, 'isProtected', `${path}.isProtected`, notes);
             }
             if (sanitizeParams) {
                 sanitizeParameters(member, path, notes);
@@ -192,6 +193,20 @@ function sanitizeMemberArray(
     });
     if (kept.length !== members.length) {
         dto[arrayName] = kept;
+    }
+}
+
+/** Keeps only the usable class names in `dto.superClasses` (bug 35686); a present but non-array
+ * value becomes `[]`, and the list is bounded like a class's member arrays. */
+function sanitizeSuperClasses(dto: Record<string, unknown>, notes: string[]): void {
+    if (!defaultArrayIfPresentButInvalid(dto, 'superClasses', 'superClasses', notes)) {
+        return;
+    }
+    const names = dto.superClasses as unknown[];
+    const kept = names.filter(isUsableJavaClassName).slice(0, 64);
+    if (kept.length !== names.length) {
+        dto.superClasses = kept;
+        notes.push('superClasses: unusable entries dropped');
     }
 }
 
@@ -275,6 +290,7 @@ export function sanitizeJavaClassDto(dto: object): string[] {
     sanitizeIdentifierStringField(dto, 'simpleName', notes);
     sanitizeErrorField(dto, notes);
     sanitizeClassesArray(dto, notes);
+    sanitizeSuperClasses(dto, notes);
     sanitizeMemberArray(dto, 'fields', 'type', false, true, notes);
     sanitizeMemberArray(dto, 'methods', 'returnType', true, true, notes);
     sanitizeMemberArray(dto, 'constructors', 'returnType', true, false, notes);

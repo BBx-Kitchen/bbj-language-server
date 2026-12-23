@@ -42,7 +42,7 @@ import {
     isParameterCall,
     isProgram,
     isRemoveCallbackStatement,
-    isStatement, isSymbolRef, isUse, JavaClass,
+    isStatement, isSymbolRef, isUse, JavaClass, JavaField, JavaMethod,
     JavaSymbol,
     LibEventType,
     LibMember, MethodDecl, NamedElement, Program,
@@ -54,6 +54,7 @@ import type { BBjIndexManager } from './bbj-index-manager.js';
 import { programPathCandidates } from './program-path-resolution.js';
 import { assertType } from './utils.js';
 import { getClass } from './bbj-nodedescription-provider.js';
+import { canUseProtectedMembers, javaSuperclassOf } from './java-protected-access.js';
 
 export const BBjClassNamePattern = /^::(.*)::([_a-zA-Z][\w_]*@?)$/;
 export const BBjPathPattern = /^::(.*)::$/;
@@ -235,16 +236,23 @@ export class BbjScopeProvider extends DefaultScopeProvider {
                     // event constants (e.g. `BBjHtmlView.ON_HTMLVIEW_DOWNLOAD`, #440), which
                     // java-interop exposes as inherited `public static final int` fields, matching
                     // Java semantics for `ClassName.STATIC_FIELD`.
-                    const staticMethods = receiverType.methods.filter(m => m.isStatic);
-                    const staticFields = receiverType.fields.filter(f => f.isStatic);
+                    // Protected members only inside a BBj class that extends the class (bug 35686).
+                    const protectedOk = canUseProtectedMembers(context.container, receiverType,
+                        this.javaInterop.getResolvedClass('java.lang.Object'));
+                    const staticMethods = receiverType.methods.filter(m => m.isStatic && (protectedOk || !m.isProtected));
+                    const staticFields = receiverType.fields.filter(f => f.isStatic && (protectedOk || !f.isProtected));
                     const scope = this.createScopeForNodes(stream(staticFields).concat(staticMethods));
                     if (classDesc) {
                         return new StreamScopeWithPredicate(stream([classDesc]), scope);
                     }
                     return scope;
                 }
-                // Instance access — all methods and fields plus .class
-                const members = stream(receiverType.fields).concat(receiverType.methods);
+                // Instance access — all methods and fields plus .class; protected ones only inside a
+                // BBj class that extends the receiver's class (bug 35686).
+                const protectedOk = canUseProtectedMembers(context.container, receiverType,
+                    this.javaInterop.getResolvedClass('java.lang.Object'));
+                const members = stream<JavaField | JavaMethod>(receiverType.fields).concat(receiverType.methods)
+                    .filter(m => protectedOk || !m.isProtected);
                 const membersScope = this.createScopeForNodes(members);
                 if (classDesc) {
                     return new StreamScopeWithPredicate(stream([classDesc]), membersScope);
@@ -255,7 +263,13 @@ export class BbjScopeProvider extends DefaultScopeProvider {
                 const classDesc = javaLangClass
                     ? this.descriptions.createDescription(javaLangClass, 'class')
                     : undefined;
-                const bbjScope = this.createBBjClassMemberScope(receiverType);
+                // A BBj receiver reaches the protected members of the Java class it extends only
+                // from inside a BBj class that extends that Java class too (bug 35686).
+                const javaObject = this.javaInterop.getResolvedClass('java.lang.Object');
+                const receiverJavaSuper = javaSuperclassOf(receiverType, javaObject);
+                const protectedOk = receiverJavaSuper !== undefined
+                    && canUseProtectedMembers(context.container, receiverJavaSuper, javaObject);
+                const bbjScope = this.createBBjClassMemberScope(receiverType, false, new Set(), 0, protectedOk);
                 const bbjMemberScope = new StreamScopeWithPredicate(bbjScope.getAllElements());
                 if (classDesc) {
                     return new StreamScopeWithPredicate(stream([classDesc]), bbjMemberScope);
@@ -282,7 +296,8 @@ export class BbjScopeProvider extends DefaultScopeProvider {
                 // createBBjClassMemberScope). It must NOT fall back to the lexical scope,
                 // otherwise a same-named method parameter or local variable would satisfy a
                 // reference to an undefined field, hiding the error (#80).
-                return this.createBBjClassMemberScope(bbjType, false, new Set())
+                // Inside the class itself: protected members of its Java superclass are usable.
+                return this.createBBjClassMemberScope(bbjType, false, new Set(), 0, true)
             }
             const program = AstUtils.getContainerOfType(context.container, isProgram);
             const memberAndImports = new StreamScopeWithPredicate(
@@ -519,7 +534,12 @@ export class BbjScopeProvider extends DefaultScopeProvider {
         return []
     }
 
-    createBBjClassMemberScope(bbjType: BbjClass, methodsOnly: boolean = false, visited: Set<BbjClass> = new Set(), depth: number = 0): StreamScope {
+    /**
+     * The members of a BBj class, its BBj superclasses and the Java class it finally extends.
+     * `includeProtected`: also the protected members of that Java class (bug 35686); only when
+     * the reference is written inside a BBj class that extends it (see java-protected-access.ts).
+     */
+    createBBjClassMemberScope(bbjType: BbjClass, methodsOnly: boolean = false, visited: Set<BbjClass> = new Set(), depth: number = 0, includeProtected: boolean = false): StreamScope {
         // Cycle protection: stop if we've already visited this class or depth exceeded
         if (visited.has(bbjType) || depth >= MAX_INHERITANCE_DEPTH) {
             return this.createCaseSensitiveScope([]);
@@ -535,10 +555,10 @@ export class BbjScopeProvider extends DefaultScopeProvider {
         if (bbjType.extends.length == 1) {
             const superType = getClass(bbjType.extends[0]);
             if (isBbjClass(superType)) {
-                return this.createCaseSensitiveScope(descriptions, this.createBBjClassMemberScope(superType, methodsOnly, visited, depth + 1))
+                return this.createCaseSensitiveScope(descriptions, this.createBBjClassMemberScope(superType, methodsOnly, visited, depth + 1, includeProtected))
             } else if (isJavaClass(superType)) {
                 // Recursively traverse Java class inheritance chain
-                return this.createCaseSensitiveScope(descriptions, this.createJavaClassMemberScope(superType))
+                return this.createCaseSensitiveScope(descriptions, this.createJavaClassMemberScope(superType, includeProtected))
             } else if (bbjType.extends[0]) {
                 // Super class is unresolvable - fall through to Object fallback
                 // (Warning diagnostic will be added in validator)
@@ -547,15 +567,16 @@ export class BbjScopeProvider extends DefaultScopeProvider {
         // handle implicit extends java.lang.Object (or unresolvable extends)
         const javaObject = this.javaInterop.getResolvedClass('java.lang.Object');
         if (javaObject) {
-            const members = stream(javaObject.fields).concat(javaObject.methods);
-            return this.createCaseSensitiveScope(descriptions, this.createScopeForNodes(members))
+            return this.createCaseSensitiveScope(descriptions, this.createJavaClassMemberScope(javaObject, includeProtected))
         }
         return this.createCaseSensitiveScope(descriptions)
     }
 
-    createJavaClassMemberScope(javaClass: JavaClass): Scope {
-        // Get members from current Java class
-        const members = stream(javaClass.fields).concat(javaClass.methods);
+    createJavaClassMemberScope(javaClass: JavaClass, includeProtected: boolean = false): Scope {
+        // Members of the Java class (java-interop lists inherited ones too); protected ones only
+        // when the caller allows them (bug 35686).
+        const members = stream<JavaField | JavaMethod>(javaClass.fields).concat(javaClass.methods)
+            .filter(m => includeProtected || !m.isProtected);
 
         // Note: JavaClass does not include superclass information from java-interop
         // Superclass traversal is not currently supported for Java classes

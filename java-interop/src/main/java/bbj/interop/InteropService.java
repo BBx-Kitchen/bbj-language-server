@@ -8,6 +8,7 @@ package bbj.interop;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URI;
@@ -19,11 +20,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -163,7 +166,7 @@ public class InteropService {
 		return result;
 	}
 
-	private ClassInfo loadClassInfo(String className) {
+	ClassInfo loadClassInfo(String className) {
 		// Inner class names (Outer.Inner) are handled by loadClassByName(),
 		// which converts dot-separated names to $-separated JVM names when
 		// Class.forName() fails. See #314 for context.
@@ -177,16 +180,25 @@ public class InteropService {
 			classInfo.simpleName = clazz.getCanonicalName();
 			classInfo.packageName = clazz.getPackageName();
 			classInfo.isDeprecated = clazz.isAnnotationPresent(Deprecated.class);
-			classInfo.fields = Stream.of(clazz.getFields()).map(f -> {
+			classInfo.superClasses = new ArrayList<>();
+			for (Class<?> s = clazz.getSuperclass(); s != null; s = s.getSuperclass()) {
+				classInfo.superClasses.add(s.getName());
+			}
+			List<Field> fields = Lists.newArrayList(clazz.getFields());
+			List<Field> protectedFields = protectedFields(clazz, fields);
+			fields.addAll(protectedFields);
+			classInfo.fields = fields.stream().map(f -> {
 				var fi = new FieldInfo();
 				fi.name = f.getName();
 				fi.type = getProperTypeName(f.getType());
 				fi.declaringClass = f.getDeclaringClass().getName();
 				fi.isStatic = Modifier.isStatic(f.getModifiers());
 				fi.isDeprecated = f.isAnnotationPresent(Deprecated.class);
+				fi.isProtected = Modifier.isProtected(f.getModifiers());
 				return fi;
 			}).collect(Collectors.toList());
 			List<Method> methods = Lists.newArrayList(clazz.getMethods());
+			methods.addAll(protectedMethods(clazz, methods));
 			if (clazz.isInterface()) {
 				// add implicit Object declared methods
 				methods.addAll(
@@ -199,6 +211,7 @@ public class InteropService {
 				mi.returnType = getProperTypeName(m.getReturnType());
 				mi.isStatic = Modifier.isStatic(m.getModifiers());
 				mi.isDeprecated = m.isAnnotationPresent(Deprecated.class);
+				mi.isProtected = Modifier.isProtected(m.getModifiers());
 				mi.parameters = Stream.of(m.getParameters()).map(p -> {
 					var pi = new ParameterInfo();
 					pi.name = p.getName();
@@ -235,6 +248,56 @@ public class InteropService {
 			classInfo.error = "No class definition found: " + error.getMessage();
 		}
 		return classInfo;
+	}
+
+	/**
+	 * The protected methods of the class and its superclasses that a public method does not
+	 * already cover (getMethods() lists public ones only). BBj code inside a BBj class that
+	 * extends the class can call them (engine: JavaTypeBase.AccessVisitor.visitBBjType3; bug
+	 * 35686). The nearest declaration wins; overridden methods appear once.
+	 */
+	static List<Method> protectedMethods(Class<?> clazz, List<Method> publicMethods) {
+		Set<String> seen = new HashSet<>();
+		publicMethods.forEach(m -> seen.add(signature(m)));
+		List<Method> result = new ArrayList<>();
+		for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
+			Method[] declared;
+			try {
+				declared = c.getDeclaredMethods();
+			} catch (SecurityException | NoClassDefFoundError e) {
+				continue;
+			}
+			for (Method m : declared) {
+				if (m.isSynthetic() || m.isBridge()) continue;
+				// A method of any visibility hides the superclass's one of the same signature.
+				if (seen.add(signature(m)) && Modifier.isProtected(m.getModifiers())) result.add(m);
+			}
+		}
+		return result;
+	}
+
+	/** The protected fields of the class and its superclasses not hidden by a nearer field. */
+	static List<Field> protectedFields(Class<?> clazz, List<Field> publicFields) {
+		Set<String> seen = new HashSet<>();
+		publicFields.forEach(f -> seen.add(f.getName()));
+		List<Field> result = new ArrayList<>();
+		for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
+			Field[] declared;
+			try {
+				declared = c.getDeclaredFields();
+			} catch (SecurityException | NoClassDefFoundError e) {
+				continue;
+			}
+			for (Field f : declared) {
+				if (f.isSynthetic()) continue;
+				if (seen.add(f.getName()) && Modifier.isProtected(f.getModifiers())) result.add(f);
+			}
+		}
+		return result;
+	}
+
+	private static String signature(Method m) {
+		return m.getName() + Arrays.toString(m.getParameterTypes());
 	}
 
 	private static Pattern FIRST_UPPER_SEGMENT = Pattern.compile("\\.[A-Z]");

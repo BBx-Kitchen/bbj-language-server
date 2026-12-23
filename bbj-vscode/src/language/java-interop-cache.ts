@@ -480,15 +480,18 @@ export class JavaResolutionCache {
         // default them like classes/constructors above so the loops below don't throw.
         javaClass.fields ??= [];
         javaClass.methods ??= [];
+        javaClass.superClasses ??= [];
         for (const field of javaClass.fields) {
             (field as Mutable<JavaField>).$type = JavaField.$type;
             field.deprecated = (field as unknown as { isDeprecated?: boolean }).isDeprecated ?? false;
             field.isStatic = (field as unknown as { isStatic?: boolean }).isStatic ?? false;
+            field.isProtected = field.isProtected ?? false;
         }
         for (const method of javaClass.methods) {
             (method as Mutable<JavaMethod>).$type = JavaMethod.$type;
             method.deprecated = (method as unknown as { isDeprecated?: boolean }).isDeprecated ?? false;
             method.isStatic = (method as unknown as { isStatic?: boolean }).isStatic ?? false;
+            method.isProtected = method.isProtected ?? false;
             // An entry may omit its parameter list entirely, so default it the way the member
             // lists above are defaulted, because Phase 2 iterates it.
             method.parameters ??= [];

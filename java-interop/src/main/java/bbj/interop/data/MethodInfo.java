@@ -19,4 +19,7 @@ public class MethodInfo extends WithError {
     public boolean isStatic;
     public boolean isDeprecated;
 
+    /** Protected: usable only inside a BBj class that extends the class (bug 35686). */
+    public boolean isProtected;
+
 }

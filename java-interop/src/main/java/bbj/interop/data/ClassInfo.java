@@ -23,4 +23,10 @@ public class ClassInfo extends WithError {
 
     public List<MethodInfo> constructors;
 
+    /**
+     * The superclasses, nearest first, up to java.lang.Object (interfaces not included). The
+     * language server needs them to decide where a protected member may be used (bug 35686).
+     */
+    public List<String> superClasses;
+
 }
