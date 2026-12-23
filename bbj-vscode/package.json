@@ -1035,8 +1035,8 @@
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage",
     "interop-harness": "tsx tools/interop-test-harness/run-tests.ts",
-    "langium:generate": "langium generate",
-    "langium:watch": "langium generate --watch",
+    "langium:generate": "node tools/langium.mjs generate",
+    "langium:watch": "node tools/langium.mjs generate --watch",
     "test:bbj": "RUN_BBJ_TESTS=1 vitest run"
   },
   "dependencies": {

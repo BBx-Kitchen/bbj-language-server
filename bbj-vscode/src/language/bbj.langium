@@ -82,6 +82,7 @@ SingleStatement:
     PrecisionStatement |
     PrefixStatement |
     PrintStatement |
+    ProgramStatement |
     ProcessEvent |
     ReadRecordStatement |
     RedimStatement |
@@ -206,6 +207,13 @@ FulltextStatement:
 IndexedStatement:
     'INDEXED' fileid=Expression ',' records=Expression ',' recsize=Expression Mode? Err?
     ;
+
+/*
+PROGRAM fileid{,int}{,ERR=lineref}
+*/
+ProgramStatement:
+    'PROGRAM' fileid=Expression (',' size=Expression)? Err?
+;
 
 SerialStatement:
     'SERIAL' fileid=Expression (',' records=Expression ',' recsize=Expression)? Mode? Err?
@@ -800,7 +808,7 @@ MKEYED fileid,keysize,records,recsize{,MODE=string}{,ERR=lineref}
 MKEYED fileid,keydef{,keydef...},records,recsize{,MODE=string}{,ERR=lineref}
 */
 KeyedFileStatement:
-    kind=('MKEYED'|'VKEYED'|'XKEYED')
+    kind=('MKEYED'|'VKEYED'|'XKEYED'|'JKEYED'|'CISAM')
     fileid=Expression 
     ',' (
           (keydefs+=KeyDef (',' keydefs+=KeyDef)*)

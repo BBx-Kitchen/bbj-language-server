@@ -741,6 +741,61 @@ describe('Parser Tests', () => {
         expectNoValidationErrors(result);
     });
 
+    // The engine parses CISAM and JKEYED with the MKEYED rule (BBj.cup verbQ_statement), and
+    // PROGRAM as fileid{,int}{,ERR=lineref}. Every line here was checked with bbjcpl -t.
+    test('CISAM, JKEYED and PROGRAM verbs', async () => {
+        const result = await parse(`
+        f$ = "x"
+        CISAM "a",10,0,100
+        CISAM "a",[1:2]+[4:3],[7:3],0,100,ERR=done
+        JKEYED "a",[1:1:10],0,10
+        JKEYED "a",10,0,100,ERR=done
+        PROGRAM "x"
+        PROGRAM "x",512
+        PROGRAM "x",512,ERR=done
+        PROGRAM "x",ERR=done
+        program f$
+        done:
+        stop
+        `, { validation: true });
+        expectNoParserLexerErrors(result);
+        expectNoValidationErrors(result);
+        const kinds = (result.parseResult.value as Program).statements.map(s => s.$type);
+        expect(kinds.filter(k => k === 'KeyedFileStatement')).toHaveLength(4);
+        expect(kinds.filter(k => k === 'ProgramStatement')).toHaveLength(5);
+    });
+
+    test('program, cisam and jkeyed stay usable as names', async () => {
+        const result = await parse(`
+        program = 1
+        print program
+        program$ = "a"
+        program! = null()
+        cisam = 2
+        jkeyed = 3
+        x = program + cisam
+        gosub program
+        stop
+        program:
+        return
+
+        class public Foo
+            field public java.lang.String program$
+            field public java.lang.Integer cisam
+            method public void program()
+            methodend
+            method public java.lang.Integer t(java.lang.Integer program)
+                methodret program + #cisam
+            methodend
+        classend
+        declare Foo f!
+        f! = new Foo()
+        f!.program()
+        `, { validation: true });
+        expectNoParserLexerErrors(result);
+        expect((result.parseResult.value as Program).statements.some(s => s.$type === 'ProgramStatement')).toBe(false);
+    });
+
     test('1. If statement test #66', async () => {
         const result = await parse(`
         if 1<>0 rd_table_pfx$="@"
