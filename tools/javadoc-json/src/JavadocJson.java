@@ -117,6 +117,7 @@ public class JavadocJson {
         Set<String> onlyPackages = null;
         List<Path> roots = new ArrayList<>();
         boolean all = false;
+        boolean allowLoss = false;
         Path flare = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -126,6 +127,7 @@ public class JavadocJson {
                 case "--packages" -> onlyPackages = Files.readAllLines(Path.of(args[++i])).stream()
                     .map(String::trim).filter(l -> !l.isEmpty() && !l.startsWith("#")).collect(Collectors.toSet());
                 case "--all-visibility" -> all = true;
+                case "--allow-loss" -> allowLoss = true;
                 case "--flare" -> flare = Path.of(args[++i]);
                 default -> roots.add(Path.of(args[i]));
             }
@@ -157,12 +159,51 @@ public class JavadocJson {
             byPackage.values().forEach(types -> types.removeIf(t -> !t.isPublic()));
             byPackage.values().removeIf(List::isEmpty);
         }
-        for (var e : byPackage.entrySet()) {
+        Map<String, String> json = new TreeMap<>();
+        byPackage.forEach((pkg, types) -> json.put(pkg, toJson(pkg, types)));
+        List<String> lost = losses(out, json, onlyPackages);
+        if (!lost.isEmpty() && !allowLoss) {
+            lost.forEach(System.err::println);
+            System.err.println("nothing written: an input is probably incomplete or its layout changed (--allow-loss writes anyway)");
+            System.exit(1);
+        }
+        for (var e : json.entrySet()) {
             Path f = out.resolve(e.getKey() + ".json");
-            Files.writeString(f, toJson(e.getKey(), e.getValue()), StandardCharsets.UTF_8);
+            Files.writeString(f, e.getValue(), StandardCharsets.UTF_8);
         }
         System.err.println("packages: " + byPackage.size() + ", classes: "
             + byPackage.values().stream().mapToInt(List::size).sum());
+    }
+
+    /**
+     * What the new files would lose against the files already in out: a listed package that is no
+     * longer generated, or more than a tenth of a package's descriptions. An input that is there
+     * but incomplete (bbjdocs with moved pages, an empty checkout) shows up here and nowhere else.
+     */
+    static List<String> losses(Path out, Map<String, String> json, Set<String> listed) throws IOException {
+        Set<String> packages = new TreeSet<>(json.keySet());
+        if (listed != null) packages.addAll(listed);
+        List<String> r = new ArrayList<>();
+        for (String pkg : packages) {
+            Path f = out.resolve(pkg + ".json");
+            if (!Files.exists(f)) continue;
+            String now = json.get(pkg);
+            int before = descriptions(Files.readString(f)), after = now == null ? 0 : descriptions(now);
+            // A file without classes (com.basiscomponents) has nothing to lose.
+            if (now == null && before > 1) r.add(pkg + ": no longer generated");
+            else if (now != null && after * 10L < before * 9L) r.add(pkg + ": " + before + " descriptions before, " + after + " now");
+        }
+        return r;
+    }
+
+    /** Number of docu entries with text. */
+    static int descriptions(String json) {
+        String key = "\"docu\":\"";
+        int n = 0;
+        for (int i = json.indexOf(key); i >= 0; i = json.indexOf(key, i + 1)) {
+            if (json.charAt(i + key.length()) != '"') n++;
+        }
+        return n;
     }
 
     static void parseRoot(Path root, List<String> prefixes, boolean all, Map<String, List<Type>> byPackage) throws IOException {

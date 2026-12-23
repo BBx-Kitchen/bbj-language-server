@@ -49,6 +49,14 @@ public class GeneratorTest {
                 "[{\"name\":\"Button\",\"docu\":\"Creates a button.\\n\\nParameter title\",\"params\":[{\"name\":\"title\",\"type\":\"String\"}]}]"),
             "Button: own constructor, not Base's; bare @param kept, got " + section(classes.get("Button"), "constructors"));
 
+        check(JavadocJson.losses(out, Map.of("p", json), Set.of("p", "q")).isEmpty(),
+            "losses: same files, and a listed package that never had a file");
+        check(JavadocJson.losses(out, Map.of(), Set.of("p")).equals(List.of("p: no longer generated")),
+            "losses: package gone");
+        String bare = json.replaceAll("\"docu\":\"(?:\\\\.|[^\"\\\\])*\"", "\"docu\":\"\"");
+        check(JavadocJson.losses(out, Map.of("p", bare), null).size() == 1, "losses: descriptions gone");
+        check(JavadocJson.descriptions(bare) == 0 && JavadocJson.descriptions(json) > 10, "descriptions: counts only entries with text");
+
         if (failures > 0) {
             System.err.println(failures + " check(s) failed");
             System.exit(1);

@@ -63,6 +63,13 @@ descriptions, fields and constructor descriptions lost, one per line. Against th
 files (`git archive 4139941c^ examples/javadoc`) all of these are 0 as of 2026-12-23; the
 methods missing there are private and package-private.
 
+## When an input is incomplete
+
+The generator compares with the files it is about to replace. If a listed package would disappear
+or lose more than a tenth of its descriptions, it writes nothing, lists the packages and exits 1:
+usually a source is missing or the documentation pages moved. If the loss is intended, run it with
+`ALLOW_LOSS=1`.
+
 ## Jenkins
 
 `jenkins.sh` is the job: it checks out the three trunk folders it reads (`com/basis/bbj/proxies`,
