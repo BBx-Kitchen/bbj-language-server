@@ -10,7 +10,8 @@ import java.util.stream.Stream;
  * gives the description of each BBj object and method page, as text with
  * a closing "[Docs](...)" link to the page on documentation.basis.cloud.
  * A class page has the bare class name as its h1 ("BBjWindow"); a method page has
- * "Class::method" ("BBjWindow::addButton"). Keys are lower case.
+ * "Class::method" ("BBjWindow::addButton"). Keys are lower case. The description is the
+ * section under the heading "Description" (one page says "Descriptions").
  */
 class Flare {
     static final String BASE = "https://documentation.basis.cloud/BASISHelp/WebHelp/";
@@ -18,13 +19,13 @@ class Flare {
     record Index(Map<String, String> classes, Map<String, String> methods) {}
 
     static final Pattern H1 = Pattern.compile("<h1[^>]*>(.*?)</h1>", Pattern.DOTALL);
-    static final Pattern DESC = Pattern.compile("<h2[^>]*>\\s*Description\\s*</h2>(.*?)(?=<h2|</body>)", Pattern.DOTALL);
+    static final Pattern DESC = Pattern.compile("<h2[^>]*>\\s*Descriptions?\\s*</h2>(.*?)(?=<h2|</body>)", Pattern.DOTALL);
     static final Pattern LINK = Pattern.compile("<a\\s[^>]*?href=\"([^\"]+)\"[^>]*>(.*?)</a>", Pattern.DOTALL);
     static final Pattern IDENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     static Index index(Path flareRoot) throws IOException {
         Path content = Files.isDirectory(flareRoot.resolve("Content")) ? flareRoot.resolve("Content") : flareRoot;
-        Map<String, String> classes = new HashMap<>(), methods = new HashMap<>();
+        Map<String, String> classes = new HashMap<>(), methods = new HashMap<>(), doubtful = new LinkedHashMap<>();
         List<Path> pages;
         try (Stream<Path> s = Files.walk(content)) {
             pages = s.filter(p -> p.toString().endsWith(".htm")).sorted().toList();
@@ -49,12 +50,26 @@ class Flare {
                 String cls = title.substring(0, sep).trim(), m = title.substring(sep + 2).trim();
                 int paren = m.indexOf('(');
                 if (paren > 0) m = m.substring(0, paren).trim();
-                if (IDENT.matcher(cls).matches() && IDENT.matcher(m).matches())
-                    methods.putIfAbsent(cls.toLowerCase() + "::" + m.toLowerCase(), docu);
+                if (!IDENT.matcher(cls).matches() || !IDENT.matcher(m).matches()) continue;
+                String key = cls.toLowerCase() + "::" + m.toLowerCase();
+                // A page named Class_method.htm whose title names another method of the class:
+                // either the title or the file name is a copy-paste error (bbjeditbox_getmaxlength.htm
+                // is titled BBjEditBox::setMaxLength, BBjLDAPEntry::getAttributeValues is in
+                // bbjldapentry_getattributevalue.htm). Such a page fills only keys no other page has.
+                String stem = page.getFileName().toString().replaceFirst("\\.htm$", "");
+                int us = stem.lastIndexOf('_');
+                String fileMethod = us > 0 && stem.substring(0, us).equalsIgnoreCase(cls) ? stem.substring(us + 1).toLowerCase() : null;
+                if (fileMethod != null && !fileMethod.equals(m.toLowerCase()) && IDENT.matcher(fileMethod).matches()) {
+                    doubtful.putIfAbsent(key, docu);
+                    doubtful.putIfAbsent(cls.toLowerCase() + "::" + fileMethod, docu);
+                } else {
+                    methods.putIfAbsent(key, docu);
+                }
             } else if (IDENT.matcher(title).matches()) {
                 classes.putIfAbsent(title.toLowerCase(), docu);
             }
         }
+        doubtful.forEach(methods::putIfAbsent);
         return new Index(classes, methods);
     }
 

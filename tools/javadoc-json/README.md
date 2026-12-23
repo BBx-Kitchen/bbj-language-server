@@ -29,7 +29,14 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
   with the description of the declaring type (BBjWindow lists BBjControl's methods).
   Supertypes in `com.basis.bbj.proxyif` are read for this but not written out.
 - Description: the Flare page first (a page titled `BBjWindow` or `BBjWindow::addButton`,
-  `Interface X::y` for interfaces), else the source javadoc.
+  `Interface X::y` for interfaces; the section under the heading `Description`), else the source
+  javadoc, with `@param`, `@return`, `@throws` and `@deprecated` as plain-text paragraphs.
+- Flare pages that need a rule:
+  - BBjBuiManager has no pages of its own: BBjWebManager (which extends it and adds nothing)
+    is its current name, and its pages are used (`PAGE_NAME` in `JavadocJson.java`).
+  - A page named `Class_method.htm` whose title names another method of the class has a
+    copy-paste error in either the title or the file name (`bbjeditbox_getmaxlength.htm` titled
+    `BBjEditBox::setMaxLength`). It is used for both names, but only where no other page has one.
 
 ## Checking a change
 
