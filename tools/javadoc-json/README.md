@@ -11,7 +11,7 @@ target `jsonFiles`). Bug 35686: these files were put together by hand; this repl
 |---|---|
 | BBj trunk `com` (SVN) | classes, methods, parameter names and types, return types, supertypes of `com.basis.bbj.proxies*` and `com.basis.util*`; source javadoc as the fallback description |
 | BASIS/components (git.basis.cloud) | the same for `com.basiscomponents*`, with their javadoc |
-| bbjdocs (MadCap Flare sources, codereview.basis.cloud) | the description of each BBj object and method page, with absolute links to documentation.basis.cloud and a `[Docs](...)` link to the page |
+| bbjdocs (MadCap Flare sources, codereview.basis.cloud) | the description of each BBj object and method page, with a `[Docs](...)` link to the page on documentation.basis.cloud (links inside the text become plain text, because the hover escapes them) |
 
 ## Run
 

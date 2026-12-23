@@ -7,8 +7,8 @@ import java.util.stream.Stream;
 
 /**
  * Reads the MadCap Flare sources of the BASIS documentation (bbjdocs.git, folder Content) and
- * gives the description of each BBj object and method page, as Markdown with absolute links to
- * documentation.basis.cloud and a closing "[Docs](...)" link to the page itself.
+ * gives the description of each BBj object and method page, as text with
+ * a closing "[Docs](...)" link to the page on documentation.basis.cloud.
  * A class page has the bare class name as its h1 ("BBjWindow"); a method page has
  * "Class::method" ("BBjWindow::addButton"). Keys are lower case.
  */
@@ -58,20 +58,16 @@ class Flare {
         return new Index(classes, methods);
     }
 
-    /** The description section as Markdown: paragraphs, links made absolute, other tags dropped. */
+    /** The description section as text: paragraphs kept, links reduced to their text, other tags dropped. */
     static String markdown(String html, String relPage) {
-        Path dir = Path.of(relPage).getParent();
         StringBuilder sb = new StringBuilder();
         Matcher l = LINK.matcher(html);
         int last = 0;
         while (l.find()) {
             sb.append(html, last, l.start());
-            String href = l.group(1), label = text(l.group(2)).trim();
-            if (!href.startsWith("http") && !href.startsWith("#") && !href.startsWith("mailto:")) {
-                Path target = (dir == null ? Path.of(href) : dir.resolve(href)).normalize();
-                href = BASE + target.toString().replace('\\', '/');
-            }
-            sb.append(label.isEmpty() ? "" : href.startsWith("#") ? label : "[" + label + "](" + href + ")");
+            // Only the link text: the hover escapes all Markdown in a description except the
+            // closing [Docs](...) link (issue #524), so an inline link would show as raw text.
+            sb.append(text(l.group(2)).trim());
             last = l.end();
         }
         sb.append(html.substring(last));
