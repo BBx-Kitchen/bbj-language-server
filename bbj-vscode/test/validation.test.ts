@@ -73,6 +73,19 @@ describe('BBj validation', async () => {
         });
     });
     
+    test('CISAM and JKEYED do not take MODE either (bbjcpl rejects it)', async () => {
+        const validationResult = await validate(`
+        CISAM "MYFILE",10,80,1000,MODE="somemode"
+        JKEYED "MYFILE",10,80,1000,MODE="somemode"
+        `);
+        for (const index of [0, 1]) {
+            expectError(validationResult, 'MODE option only supported in MKEYED Verb.', {
+                node: findByIndex(validationResult.document, isKeyedFileStatement, index),
+                property: 'mode'
+            });
+        }
+    });
+
     test('Labels followed by code', async () => {
         const validationResult = await validate(`
         seterr stderr
