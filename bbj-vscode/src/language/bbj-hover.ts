@@ -199,7 +199,7 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
         if (!call || !callee || offset < callee.offset || offset >= callee.end) {
             return linked;
         }
-        const candidates = overloadCandidates(linked);
+        const candidates = overloadCandidates(linked, call);
         if (candidates.length < 2) {
             return linked;
         }

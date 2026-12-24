@@ -62,7 +62,7 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
 
         // An overloaded method: every overload, the one the arguments select active (as hover
         // selects it, #556), instead of only the linker's pick, the first with that name (#774).
-        const candidates = functionRef.ref ? overloadCandidates(functionRef.ref) : [];
+        const candidates = functionRef.ref ? overloadCandidates(functionRef.ref, callNode) : [];
         if (candidates.length > 1) {
             return {
                 signatures: candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node))),

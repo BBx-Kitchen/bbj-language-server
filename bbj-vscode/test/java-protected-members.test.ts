@@ -261,6 +261,22 @@ classend
             expect(await callType(inClass('com.test.Slider'))).toBe('HashMap');
         });
 
+        test('hover and signature help leave out one that is not accessible', async () => {
+            const shown = async (source: string) => {
+                const document = await parse(source);
+                const at = (offset: number) => ({ textDocument: { uri: document.uri.toString() }, position: document.textDocument.positionAt(offset) });
+                const hover = await services.BBj.lsp.HoverProvider!.getHoverContent(document, at(source.indexOf('pick') + 1));
+                const help = await services.BBj.lsp.SignatureHelp!.provideSignatureHelp(document, at(source.indexOf('"x"')));
+                return { hover: JSON.stringify(hover?.contents), signatures: help?.signatures.map(s => s.label) };
+            };
+            const outside = await shown('declare com.test.Slider s!\ns!.pick("x")\n');
+            expect(outside.hover).toContain('p_any');
+            expect(outside.signatures).toEqual([expect.stringContaining('p_any')]);
+            const inside = await shown(inClass('com.test.Slider'));
+            expect(inside.hover).toContain('p_text');
+            expect(inside.signatures).toHaveLength(2);
+        });
+
         test('inlay hints name the parameter of the accessible overload', async () => {
             const labels = async (source: string) => {
                 const document = await parse(source);

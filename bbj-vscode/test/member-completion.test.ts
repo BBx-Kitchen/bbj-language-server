@@ -1,6 +1,6 @@
 import { EmptyFileSystem, LangiumDocument } from 'langium';
 import { parseHelper } from 'langium/test';
-import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { CompletionItem, CompletionItemTag, CompletionTriggerKind } from 'vscode-languageserver';
 import { isMemberAccessPosition } from '../src/language/bbj-completion-provider.js';
 import { Model } from '../src/language/generated/ast.js';
@@ -176,18 +176,12 @@ classend
 declare PriceList list!
 x = list!.
 `;
-        // Rendering the documentation parses the same comment; only the deprecated check is tested here.
-        const documentation = vi.spyOn(services.BBj.documentation.DocumentationProvider, 'getDocumentation').mockReturnValue(undefined);
-        try {
-            const document = await parse(inheritDocSource);
-            const items = await complete(document, inheritDocSource.lastIndexOf('.') + 1, CompletionTriggerKind.TriggerCharacter);
-            const tags = (label: string) => items.find(i => i.label === label)?.tags ?? [];
-            expect(items.map(i => i.label)).toEqual(expect.arrayContaining(['setDiscount(percent)', 'lineAmount(qty)', 'last()']));
-            expect(tags('setDiscount(percent)')).toContain(CompletionItemTag.Deprecated);
-            expect(tags('last()')).toContain(CompletionItemTag.Deprecated);
-            expect(tags('lineAmount(qty)')).not.toContain(CompletionItemTag.Deprecated);
-        } finally {
-            documentation.mockRestore();
-        }
+        const document = await parse(inheritDocSource);
+        const items = await complete(document, inheritDocSource.lastIndexOf('.') + 1, CompletionTriggerKind.TriggerCharacter);
+        const tags = (label: string) => items.find(i => i.label === label)?.tags ?? [];
+        expect(items.map(i => i.label)).toEqual(expect.arrayContaining(['setDiscount(percent)', 'lineAmount(qty)', 'last()']));
+        expect(tags('setDiscount(percent)')).toContain(CompletionItemTag.Deprecated);
+        expect(tags('last()')).toContain(CompletionItemTag.Deprecated);
+        expect(tags('lineAmount(qty)')).not.toContain(CompletionItemTag.Deprecated);
     });
 });
