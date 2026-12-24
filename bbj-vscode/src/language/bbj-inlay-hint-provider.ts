@@ -63,7 +63,7 @@ export class BBjInlayHintProvider extends AbstractInlayHintProvider {
         // The linker links an overloaded name to one arbitrary declaration; hint from
         // the overload that actually fits the call's argument count and types (#478).
         const argTypes = node.args.map(arg => this.argumentType(arg.expression));
-        const parameters = findBestOverload(ref.ref, description, argTypes).parameters;
+        const parameters = findBestOverload(ref.ref, description, argTypes, node).parameters;
         // Extra arguments beyond the declared parameters (varargs, arity errors) get no hint
         const count = Math.min(node.args.length, parameters.length);
         for (let i = 0; i < count; i++) {

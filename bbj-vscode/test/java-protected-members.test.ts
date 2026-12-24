@@ -2,7 +2,7 @@ import { AstUtils, EmptyFileSystem, LangiumDocument } from 'langium';
 import { parseHelper } from 'langium/test';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { CompletionTriggerKind, Diagnostic } from 'vscode-languageserver';
-import { isJavaField, isJavaMethod, isMemberCall, isSymbolRef, Model } from '../src/language/generated/ast.js';
+import { isJavaField, isJavaMethod, isMemberCall, isMethodCall, isSymbolRef, JavaClass, Model } from '../src/language/generated/ast.js';
 import { UNKNOWN_JAVA_MEMBER_CODE } from '../src/language/validations/check-unknown-java-member.js';
 import { createBBjTestServices } from './bbj-test-module.js';
 import { initializeWorkspace } from './test-helper.js';
@@ -233,6 +233,45 @@ classend
 
         test('the call has the type of the method: a member of its result resolves', async () => {
             expect((await linked(inSlider('x! = s!.mark().getClass()'), 'getClass')).resolved).toBe(true);
+        });
+    });
+
+    describe('protected overloads', () => {
+        async function callType(source: string): Promise<string | undefined> {
+            const document = await parse(source);
+            const call = AstUtils.streamAllContents(document.parseResult.value).find(isMethodCall)!;
+            const type = services.BBj.types.Inferer.getType(call) as JavaClass | undefined;
+            return type?.name.split('.').pop();
+        }
+        const inClass = (superClass: string) => `
+class public Mine extends ${superClass}
+    method public void go()
+        declare com.test.Slider s!
+        s!.pick("x")
+    methodend
+classend
+`;
+
+        test('one that is not accessible does not decide the type of a call', async () => {
+            expect(await callType('declare com.test.Slider s!\ns!.pick("x")\n')).toBe('String');
+            expect(await callType(inClass('com.test.Button'))).toBe('String');
+        });
+
+        test('one that is accessible does', async () => {
+            expect(await callType(inClass('com.test.Slider'))).toBe('HashMap');
+        });
+
+        test('inlay hints name the parameter of the accessible overload', async () => {
+            const labels = async (source: string) => {
+                const document = await parse(source);
+                const hints = await services.BBj.lsp.InlayHintProvider!.getInlayHints(document, {
+                    textDocument: { uri: document.uri.toString() },
+                    range: { start: { line: 0, character: 0 }, end: document.textDocument.positionAt(source.length) }
+                });
+                return (hints ?? []).map(h => String(h.label));
+            };
+            expect(await labels('declare com.test.Slider s!\ns!.pick("x")\n')).toEqual([expect.stringContaining('p_any')]);
+            expect(await labels(inClass('com.test.Slider'))).toEqual([expect.stringContaining('p_text')]);
         });
     });
 });

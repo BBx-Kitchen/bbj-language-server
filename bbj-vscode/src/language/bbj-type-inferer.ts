@@ -156,7 +156,7 @@ export class BBjTypeInferer implements TypeInferer {
         if (!linked || !(isJavaMethod(linked) || isMethodDecl(linked))) {
             return undefined;
         }
-        const candidates = overloadCandidates(linked);
+        const candidates = overloadCandidates(linked, call);
         if (candidates.length < 2) {
             // No same-named sibling: keep today's inferred type via the caller's fallback.
             return undefined;
