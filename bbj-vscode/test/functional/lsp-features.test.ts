@@ -40,7 +40,7 @@ describe('LSP Feature Verification Tests', async () => {
 
         test('Should report diagnostic errors for invalid code', async () => {
             const document = await parse(`
-                VKEYED "MYFILE",10,80,1000,MODE="somemode"
+                JKEYED "MYFILE",10,80,1000,MODE="somemode"
             `, { validation: true });
 
             // Check that parser worked

@@ -448,8 +448,8 @@ export class BBjValidator {
     }
 
     checkKeyedFileStatement(ele: KeyedFileStatement, accept: ValidationAcceptor): void {
-        if (ele.kind !== 'MKEYED' && ele.mode) {
-            accept('error', 'MODE option only supported in MKEYED Verb.', { node: ele, property: 'mode' });
+        if (ele.mode && !['MKEYED', 'VKEYED', 'XKEYED'].includes(ele.kind.toUpperCase())) {
+            accept('error', 'MODE option only supported in MKEYED, VKEYED and XKEYED Verbs.', { node: ele, property: 'mode' });
             return;
         }
     }

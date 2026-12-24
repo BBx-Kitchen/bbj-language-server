@@ -806,6 +806,7 @@ PrecisionStatement:
 /*
 MKEYED fileid,keysize,records,recsize{,MODE=string}{,ERR=lineref}
 MKEYED fileid,keydef{,keydef...},records,recsize{,MODE=string}{,ERR=lineref}
+MODE and ERR can be in either order.
 */
 KeyedFileStatement:
     kind=('MKEYED'|'VKEYED'|'XKEYED'|'JKEYED'|'CISAM')
@@ -816,8 +817,7 @@ KeyedFileStatement:
     )
     ',' records=Expression
     ',' recsize=Expression
-    Mode?
-    Err?
+    (Mode Err? | Err Mode?)?
 ;
 
 /*
