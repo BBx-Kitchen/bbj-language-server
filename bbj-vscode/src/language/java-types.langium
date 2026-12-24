@@ -49,8 +49,10 @@ interface JavaField extends NamedElement, Documented {
     resolvedType?: @JavaClass
     isStatic: boolean
     deprecated: boolean
-    // Only usable inside a BBj class that extends the receiver's class (bug 35686)
+    // Only usable inside a BBj class that extends the declaring class (bug 35686)
     isProtected?: boolean
+    // Fully qualified; absent when the service does not send it
+    declaringClass?: string
 }
 
 interface JavaMethod extends NamedElement, Documented {
@@ -59,8 +61,10 @@ interface JavaMethod extends NamedElement, Documented {
     resolvedReturnType?: @JavaClass
     isStatic: boolean
     deprecated: boolean
-    // Only usable inside a BBj class that extends the receiver's class (bug 35686)
+    // Only usable inside a BBj class that extends the declaring class (bug 35686)
     isProtected?: boolean
+    // Fully qualified; absent when the service does not send it
+    declaringClass?: string
 }
 
 interface JavaMethodParameter {
