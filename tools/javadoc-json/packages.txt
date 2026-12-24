@@ -34,7 +34,7 @@ com.basiscomponents.db.sql
 com.basiscomponents.db.tree
 com.basiscomponents.db.util
 com.basiscomponents.i18n
-com.basiscomponents
+# com.basiscomponents itself has no classes; its hand-made file without classes stays.
 com.basiscomponents.json
 com.basiscomponents.rest
 com.basiscomponents.util
