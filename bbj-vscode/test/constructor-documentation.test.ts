@@ -1,8 +1,8 @@
 import { EmptyFileSystem } from 'langium';
 import { parseHelper } from 'langium/test';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { CompletionTriggerKind } from 'vscode-languageserver';
-import { Model } from '../src/language/generated/ast.js';
+import { CompletionItemKind, CompletionTriggerKind } from 'vscode-languageserver';
+import { JavaMethod, JavaMethodParameter, Model } from '../src/language/generated/ast.js';
 import { createBBjTestServices } from './bbj-test-module.js';
 import { initializeWorkspace } from './test-helper.js';
 
@@ -96,5 +96,80 @@ d! = new Customer()
         const constructors = (list?.items ?? []).filter(i => i.kind === 4).map(i => i.label);
 
         expect(constructors).toEqual(['Customer(id$, name$)', 'Customer()']);
+    });
+
+    describe('constructor items only where the argument list is empty', () => {
+        const usage = `${source}name$ = "x"\n`;
+
+        // `|` marks the cursor.
+        async function completeAt(line: string, triggerCharacter?: string) {
+            const text = `${usage}${line}\n`;
+            const offset = text.indexOf('|');
+            const document = await parse(text.replace('|', ''));
+            const list = await services.BBj.lsp.CompletionProvider!.getCompletion(document, {
+                textDocument: { uri: document.uri.toString() },
+                position: document.textDocument.positionAt(offset),
+                context: triggerCharacter
+                    ? { triggerKind: CompletionTriggerKind.TriggerCharacter, triggerCharacter }
+                    : { triggerKind: CompletionTriggerKind.Invoked }
+            });
+            const items = list?.items ?? [];
+            return {
+                labels: items.map(i => i.label),
+                constructors: items.filter(i => i.kind === CompletionItemKind.Constructor).map(i => i.label)
+            };
+        }
+
+        beforeAll(async () => {
+            // The HashMap test double has no constructors: give it the no-arg and the capacity one.
+            const hashMap = services.BBj.java.JavaInteropService.getResolvedClass('java.util.HashMap')!;
+            const constructor = (...parameters: string[]): JavaMethod => {
+                const method = {
+                    $type: JavaMethod.$type, $container: hashMap, $containerProperty: 'constructors',
+                    name: 'HashMap', returnType: 'void', parameters: [], deprecated: false
+                } as unknown as JavaMethod;
+                method.parameters = parameters.map(name => ({
+                    $type: JavaMethodParameter.$type, $container: method, $containerProperty: 'parameters', name, type: 'int'
+                } as JavaMethodParameter));
+                return method;
+            };
+            hashMap.constructors.push(constructor(), constructor('capacity'));
+        });
+
+        for (const [className, expected] of [
+            ['Customer', ['Customer(id$, name$)', 'Customer()']],
+            ['java.util.HashMap', ['HashMap()', 'HashMap(int capacity)']]
+        ] as const) {
+            for (const line of [`z! = new ${className}(|)`, `z! = new ${className}( | )`, `z! = new Customer("a", new ${className}(|))`]) {
+                test(`offered at ${line}`, async () => {
+                    expect((await completeAt(line)).constructors).toEqual(expected);
+                    expect((await completeAt(line, '(')).constructors).toEqual(expected);
+                });
+            }
+
+            for (const line of [`z! = new ${className}(na|)`, `z! = new ${className}(name$, len(na|))`, `z! = new ${className}(len(|))`]) {
+                test(`variables, not constructors, at ${line}`, async () => {
+                    const { labels, constructors } = await completeAt(line);
+                    expect(constructors).toEqual([]);
+                    expect(labels).toContain('name$');
+                });
+            }
+
+            for (const line of [`z! = new ${className}(name$, na|)`, `z! = new ${className}(|name$)`, `z! = new ${className}()|`, `z! = new ${className}[|3]`]) {
+                test(`not offered at ${line}`, async () => {
+                    expect((await completeAt(line)).constructors).toEqual([]);
+                });
+            }
+
+            test(`typing ( after len inside new ${className}( offers nothing`, async () => {
+                expect((await completeAt(`z! = new ${className}(len(|))`, '(')).labels).toEqual([]);
+            });
+        }
+
+        test('the class name of a new call completes to the class', async () => {
+            const { labels, constructors } = await completeAt('z! = new Cust|omer()');
+            expect(constructors).toEqual([]);
+            expect(labels).toContain('Customer');
+        });
     });
 });

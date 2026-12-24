@@ -1,4 +1,4 @@
-import { AstNode, AstNodeDescription, AstUtils, GrammarAST, isJSDoc, MaybePromise, parseJSDoc, ReferenceInfo, UriUtils } from "langium";
+import { AstNode, AstNodeDescription, AstUtils, GrammarAST, isJSDoc, MaybePromise, ReferenceInfo, UriUtils } from "langium";
 import type { AstNodeLocator, CommentProvider, FileSystemProvider, LangiumDocument, LangiumDocumentFactory, LangiumDocuments } from "langium";
 import { CompletionAcceptor, CompletionContext, CompletionValueItem, DefaultCompletionProvider, NextFeature } from "langium/lsp";
 import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemTag, CompletionList, CompletionParams, TextEdit } from "vscode-languageserver";
@@ -50,6 +50,15 @@ const AUTO_IMPORT_PREFIX_CACHE_TTL_MS = 2000;
  */
 const completionRequestToken = new AsyncLocalStorage<CancellationToken | undefined>();
 
+/**
+ * Set while a member completion request runs, per request like {@link completionRequestToken}: a
+ * global completion running beside it must not be restricted too. In that mode we only want the
+ * receiver's members, not the keywords / lexical symbols the parser also predicts because the
+ * MemberCall `member` reference is grammatically optional (see getCompletion). Holds the labels
+ * of the items to leave out (see {@link BBjCompletionProvider.getMemberCompletion}).
+ */
+const memberDropLabels = new AsyncLocalStorage<Set<string>>();
+
 export class BBjCompletionProvider extends DefaultCompletionProvider {
 
     protected readonly typeInferer: TypeInferer;
@@ -64,15 +73,6 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         // (empty list) for every other string literal — see getCompletion.
         triggerCharacters: ['#', '(', '.', '"']
     };
-
-    /**
-     * Set while serving a '.' auto-trigger. In that mode we only want the receiver's members,
-     * not the keywords / lexical symbols the parser also predicts because the MemberCall `member`
-     * reference is grammatically optional (see getCompletion).
-     */
-    protected dotTriggerActive = false;
-    /** Labels of items member completion leaves out (see {@link getMemberCompletion}). */
-    protected readonly memberDropLabels = new Set<string>();
 
     /**
      * Prefix -> cached `findClassCandidatesByPrefix` lookup memoization for
@@ -118,7 +118,8 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
             return false;
         }
         const comment = this.commentProvider.getComment(node);
-        return !!comment && isJSDoc(comment) && parseJSDoc(comment).getTag('deprecated') !== undefined;
+        // Not Langium's parseJSDoc: it throws on an inline tag without text, such as `{@inheritDoc}`.
+        return !!comment && isJSDoc(comment) && /^\s*(?:\/\*\*|\*)?\s*@deprecated(?![\p{L}\p{N}])/mu.test(comment);
     }
 
     protected override async completionForCrossReference(context: CompletionContext, next: NextFeature<GrammarAST.CrossReference>, acceptor: CompletionAcceptor): Promise<void> {
@@ -128,7 +129,7 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         const recording: CompletionAcceptor = (ctx, item) => { if (item.label) { offered.add(item.label); } acceptor(ctx, item); };
         await super.completionForCrossReference(context, next, recording);
 
-        if (!this.dotTriggerActive && this.isClassCrossReference(next.feature) && this.isTypeReferencePosition(context)) {
+        if (!memberDropLabels.getStore() && this.isClassCrossReference(next.feature) && this.isTypeReferencePosition(context)) {
             await this.completeAutoImportClasses(context, offered, acceptor, completionRequestToken.getStore());
         }
     }
@@ -252,7 +253,7 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
     }
 
     protected override completionFor(context: CompletionContext, next: NextFeature, acceptor: CompletionAcceptor): MaybePromise<void> {
-        if (this.dotTriggerActive && !this.isMemberReference(next.feature) && !this.isJavaSymbolReference(next.feature)) {
+        if (memberDropLabels.getStore() && !this.isMemberReference(next.feature) && !this.isJavaSymbolReference(next.feature)) {
             // Suppress everything except the `member` cross-reference of a MemberCall and the
             // `symbol` cross-reference of a JavaSymbol (the package/class parts of a `use` path).
             return;
@@ -339,11 +340,6 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
             // `member` reference (see completionFor), so only the receiver's members are offered.
             return this.getMemberCompletion(document, params, cancelToken);
         }
-        if (isMemberAccessPosition(document, params.position)) {
-            // Ctrl+Space right after `receiver.` (or `receiver.pre`): the same members as the '.'
-            // trigger, not the members buried among every keyword and visible symbol (#774).
-            return this.getMemberCompletion(document, params, cancelToken);
-        }
         // Non-trigger completion (Ctrl+Space). `:` is not a trigger character, so inside the
         // `::...::` file-path segment of a `use`/`declare` only a plain Ctrl+Space reaches here.
         // Offer reachable `.bbj` files / subdirectories there — the grammar treats the path as a
@@ -351,6 +347,14 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         const filePathCompletion = await this.getFilePathCompletion(document, params, cancelToken);
         if (filePathCompletion) {
             return filePathCompletion;
+        }
+        if (isInsideStringOrRem(textBeforeCursor(document, params.position))) {
+            return { items: [], isIncomplete: false };
+        }
+        if (isMemberAccessPosition(document, params.position)) {
+            // Ctrl+Space right after `receiver.` (or `receiver.pre`): the same members as the '.'
+            // trigger, not the members buried among every keyword and visible symbol (#774).
+            return this.getMemberCompletion(document, params, cancelToken);
         }
         // Non-trigger completion (Ctrl+Space) — try constructor first, then fall through to default
         const constructorCompletion = this.getConstructorCompletion(document, params);
@@ -367,18 +371,12 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
      * class's constructors, which are called with `new`, never through a receiver (#774).
      */
     protected async getMemberCompletion(document: LangiumDocument, params: CompletionParams, cancelToken?: CancellationToken): Promise<CompletionList | undefined> {
-        this.dotTriggerActive = true;
-        this.memberDropLabels.clear();
-        try {
-            const list = await super.getCompletion(document, params, cancelToken);
-            if (list) {
-                list.items = list.items.filter(item => !this.memberDropLabels.has(item.label));
-            }
-            return list;
-        } finally {
-            this.dotTriggerActive = false;
-            this.memberDropLabels.clear();
+        const dropLabels = new Set<string>();
+        const list = await memberDropLabels.run(dropLabels, () => super.getCompletion(document, params, cancelToken));
+        if (list) {
+            list.items = list.items.filter(item => !dropLabels.has(item.label));
         }
+        return list;
     }
 
     /**
@@ -664,6 +662,7 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         };
     }
 
+    /** The constructors of `X` where the argument list of `new X(` is still empty; `undefined` elsewhere. */
     protected getConstructorCompletion(document: LangiumDocument, params: CompletionParams): CompletionList | undefined {
         const offset = document.textDocument.offsetAt(params.position);
         const rootNode = document.parseResult.value;
@@ -675,6 +674,10 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         // Walk up to find ConstructorCall
         const constructorCall = AstUtils.getContainerOfType(leafNode.astNode, isConstructorCall) as ConstructorCall | undefined;
         if (!constructorCall) return undefined;
+
+        // Any other position in the call takes an expression or the class name, not a constructor
+        const textBefore = document.textDocument.getText().substring(0, offset);
+        if (constructorCall.args.length > 0 || !/\bnew\s+(?:::.*?::)?[\w.@\s:]+\([\s:]*$/i.test(textBefore)) return undefined;
 
         // Resolve the class being constructed
         const klass = getClass(constructorCall.klass);
@@ -832,8 +835,9 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
     override createReferenceCompletionItem(nodeDescription: AstNodeDescription | FunctionNodeDescription, _refInfo: ReferenceInfo, _context: CompletionContext): CompletionValueItem {
         const superImpl = super.createReferenceCompletionItem(nodeDescription, _refInfo, _context)
         superImpl.kind = this.nodeKindProvider.getCompletionItemKind(nodeDescription)
-        if (this.dotTriggerActive && this.isNotAMember(nodeDescription)) {
-            this.memberDropLabels.add(isFunctionNodeDescription(nodeDescription)
+        const dropLabels = memberDropLabels.getStore();
+        if (dropLabels && this.isNotAMember(nodeDescription)) {
+            dropLabels.add(isFunctionNodeDescription(nodeDescription)
                 ? `${nodeDescription.name}(${nodeDescription.parameters.filter(p => !p.optional).map(p => p.realName ?? p.name).join(', ')})`
                 : nodeDescription.name);
         }
@@ -1056,12 +1060,31 @@ export function parseRunCallFilePathContext(lineText: string, cursorColumn: numb
     return splitTypedPath(typed);
 }
 
+/** The current line up to the cursor, with the lines it continues (a `:` in column 0) joined on. */
+function textBeforeCursor(document: LangiumDocument, position: { line: number, character: number }): string {
+    let line = position.line;
+    let text = document.textDocument.getText({ start: { line, character: 0 }, end: position });
+    while (line > 0 && text.startsWith(':')) {
+        line--;
+        const previous = document.textDocument.getText({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } });
+        text = previous.replace(/\r?\n$/, '') + text.substring(1);
+    }
+    return text;
+}
+
+/** True when `text`, a line up to the cursor, ends inside a string literal or a REM comment. */
+function isInsideStringOrRem(text: string): boolean {
+    const code = text.replace(/"[^"]*"/g, ' ');
+    return code.includes('"') || /\brem[ \t]/i.test(code);
+}
+
 /**
  * True when the cursor follows `receiver.` with at most a partly typed member name: an
  * identifier (with an optional `!`, `$` or `%` suffix) or a closing `)`/`]` right before the
- * dot. A number such as `1.` does not count: its dot starts no member.
+ * dot. A number such as `1.` does not count: its dot starts no member. Nor does text inside a
+ * string literal or a REM comment.
  */
 export function isMemberAccessPosition(document: LangiumDocument, position: { line: number, character: number }): boolean {
-    const line = document.textDocument.getText({ start: { line: position.line, character: 0 }, end: position });
-    return /(?:[A-Za-z_][A-Za-z0-9_]*[!$%]?|[)\]])\.[A-Za-z0-9_]*$/.test(line);
+    const text = textBeforeCursor(document, position);
+    return !isInsideStringOrRem(text) && /(?:[A-Za-z_][A-Za-z0-9_]*[!$%]?|[)\]])\.[A-Za-z0-9_]*$/.test(text);
 }
