@@ -4,7 +4,15 @@ import { CommentStatement, isBBjClassMember, isBbjClass, isCommentStatement } fr
 
 export class BBjCommentProvider implements CommentProvider {
 
+    /**
+     * The doc comment before a BBj class or class member, without inline tags that have no text
+     * (`{@inheritDoc}`): Langium's `parseJSDoc` throws on them.
+     */
     getComment(node: AstNode): string | undefined {
+        return this.getCommentText(node)?.replace(/\{@\p{L}[\p{L}\p{N}]*[^\S\r\n]*\}/gu, '');
+    }
+
+    protected getCommentText(node: AstNode): string | undefined {
         if (isBbjClass(node)) {
             if (node.$containerProperty !== undefined && node.$containerIndex !== undefined) {
                 const siblings = (node.$container as AstNode as GenericAstNode)[node.$containerProperty]
