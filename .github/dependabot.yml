@@ -54,9 +54,8 @@ updates:
     directory: "/java-interop"
     schedule:
       interval: "weekly"
-  # The actions used by the workflows under .github/workflows. Every merge to
-  # main publishes preview builds to both marketplaces, so these are grouped
-  # into one weekly pull request rather than one per action. This entry also
+  # The actions used by the workflows under .github/workflows. They are
+  # grouped into one weekly pull request rather than one per action. This entry also
   # keeps action versions current once they are pinned to commit SHAs.
   # Composite actions under .github/actions are not scanned from the root
   # directory, so each one is listed by its own directory below.
