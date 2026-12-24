@@ -83,6 +83,13 @@ d! = new Customer()
         const active = help!.signatures[0];
         expect((active.documentation as { value: string }).value).toContain('Creates a customer with no orders yet.');
         expect((active.parameters![1].documentation as { value: string }).value).toBe("The customer's name");
+
+        // The constructor without parameters is declared second.
+        const none = await services.BBj.lsp.SignatureHelp!.provideSignatureHelp(document, {
+            textDocument: { uri: document.uri.toString() },
+            position: document.textDocument.positionAt(text.indexOf(')', text.indexOf('d! = new ')))
+        });
+        expect(none!.activeSignature).toBe(1);
     });
 
     test('constructor completion offers the methods named like the class', async () => {
