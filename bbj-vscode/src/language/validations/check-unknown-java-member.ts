@@ -14,6 +14,7 @@ import {
     isCastExpression,
     isConstructorCall,
     isJavaClass,
+    isJavaMethod,
     isMethodCall,
     isStringLiteral,
     isSymbolRef,
@@ -21,8 +22,7 @@ import {
 } from '../generated/ast.js';
 
 import { isTemplateStringArray } from '../bbj-scope-local.js';
-import { canUseProtectedMembers, javaSuperclassOf } from '../java-protected-access.js';
-import type { JavaInteropService } from '../java-interop.js';
+import { accessibleFrom, declaringClassOf, javaSuperclassOf } from '../java-protected-access.js';
 
 /** Diagnostic code carried by every Error this check emits. */
 export const UNKNOWN_JAVA_MEMBER_CODE = 'bbj-unknown-java-member';
@@ -179,13 +179,14 @@ export function hasCertainReceiverType(receiver: Expression, depth = 0): boolean
 
 /** Reports `memberCall` when its member is a protected one of `javaClass`; true when it did. */
 function reportProtectedMember(memberCall: MemberCall, memberText: string, javaClass: JavaClass, accept: ValidationAcceptor): boolean {
-    const isMatch = (m: { name: string, isProtected?: boolean }) =>
-        m.isProtected === true && m.name.toLowerCase() === memberText.toLowerCase();
-    const isMethod = javaClass.methods.some(isMatch);
-    if (!isMethod && !javaClass.fields.some(isMatch)) {
+    const member = [...javaClass.methods, ...javaClass.fields]
+        .find(m => m.isProtected && m.name.toLowerCase() === memberText.toLowerCase());
+    if (!member) {
         return false;
     }
-    accept('error', `${isMethod ? 'Method' : 'Field'} '${memberText}' is protected in ${javaClass.name}: only a BBj class that extends it can use it`, {
+    const declaringClass = declaringClassOf(member, javaClass);
+    const allowed = declaringClass === 'java.lang.Object' ? 'only code inside a BBj class can use it' : 'only a BBj class that extends it can use it';
+    accept('error', `${isJavaMethod(member) ? 'Method' : 'Field'} '${memberText}' is protected in ${declaringClass.split('.').pop()}: ${allowed}`, {
         node: memberCall,
         property: 'member',
         data: { code: UNKNOWN_JAVA_MEMBER_CODE }
@@ -199,8 +200,7 @@ function reportProtectedMember(memberCall: MemberCall, memberText: string, javaC
  * Warning. See the guards below; each returns silently, matching the codebase's own
  * silent-skip-on-ambiguous-input idiom (never throw, never flag an uncertain shape).
  */
-export function checkUnknownJavaMember(memberCall: MemberCall, accept: ValidationAcceptor, typeInferer: TypeInferer,
-    javaInterop?: JavaInteropService): void {
+export function checkUnknownJavaMember(memberCall: MemberCall, accept: ValidationAcceptor, typeInferer: TypeInferer): void {
     if (!memberCall.member) {
         // Broken syntax like "obj!.   "
         return;
@@ -234,7 +234,7 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
         // A BBj receiver keeps the linking Warning for an unknown member. The one certain case is
         // a protected member of the Java class it extends, used outside (bug 35686): the scope
         // left it out, so say why.
-        const javaSuper = javaSuperclassOf(receiverType, undefined);
+        const javaSuper = javaSuperclassOf(receiverType);
         if (isFullyResolvedJavaClass(javaSuper) && hasCertainReceiverType(receiver)) {
             reportProtectedMember(memberCall, memberText, javaSuper, accept);
         }
@@ -260,12 +260,12 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
     // class reference to be flagged, so the static-only rule stays for fields only.
     // Protected members count only where BBj code may use them (bug 35686); elsewhere the scope
     // does not offer them, so the reference is unresolved and reported, saying why.
-    const protectedOk = canUseProtectedMembers(memberCall, receiverType, javaInterop?.getResolvedClass('java.lang.Object'));
-    const methodMatch = receiverType.methods.some(m => (protectedOk || !m.isProtected) && m.name.toLowerCase() === memberTextLower);
+    const accessible = accessibleFrom(memberCall, receiverType);
+    const methodMatch = receiverType.methods.some(m => accessible(m) && m.name.toLowerCase() === memberTextLower);
     if (methodMatch) {
         return;
     }
-    const fieldMatch = receiverType.fields.some(f => (protectedOk || !f.isProtected) && (!isClassRef || f.isStatic) && f.name.toLowerCase() === memberTextLower);
+    const fieldMatch = receiverType.fields.some(f => accessible(f) && (!isClassRef || f.isStatic) && f.name.toLowerCase() === memberTextLower);
     if (fieldMatch) {
         return;
     }
@@ -306,9 +306,8 @@ export function checkUnknownJavaMember(memberCall: MemberCall, accept: Validatio
 
 export function registerUnknownJavaMemberChecks(registry: ValidationRegistry, services: BBjServices): void {
     const typeInferer = services.types.Inferer;
-    const javaInterop = services.java.JavaInteropService;
     const checks: ValidationChecks<BBjAstType> = {
-        MemberCall: (memberCall, accept) => checkUnknownJavaMember(memberCall, accept, typeInferer, javaInterop)
+        MemberCall: (memberCall, accept) => checkUnknownJavaMember(memberCall, accept, typeInferer)
     };
     registry.register(checks);
 }

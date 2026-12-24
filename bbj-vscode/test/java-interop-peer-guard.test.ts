@@ -262,6 +262,27 @@ describe('protected members and superclasses from the peer (bug 35686)', () => {
         expect(resolved.superClasses).toEqual(['com.test.Base', 'java.lang.Object']);
     });
 
+    test('declaringClass is kept; one that is not a usable text is removed', async () => {
+        const { interop } = createCountingInteropServices();
+        interop.scripts.set('com.test.Decl', () => ({
+            packageName: 'com.test',
+            fields: [
+                { ...rawField('count', 'int'), declaringClass: 'com.test.Base' },
+                { ...rawField('odd', 'int'), declaringClass: 7 } as unknown as RawField,
+            ],
+            methods: [
+                { ...rawMethod('onEvent', 'void'), declaringClass: 'com.test.Base' },
+                { ...rawMethod('odd', 'void'), declaringClass: OVER_LIMIT_NAME },
+            ],
+            constructors: [],
+        } as unknown as Omit<RawClassInfo, 'name'>));
+
+        const resolved = await interop.resolveClassByName('com.test.Decl');
+
+        expect(resolved.fields.map(f => f.declaringClass)).toEqual(['com.test.Base', undefined]);
+        expect(resolved.methods.map(m => m.declaringClass)).toEqual(['com.test.Base', undefined]);
+    });
+
     test('a peer that sends neither (an older BBjServices) gives no protected members and no superclasses', async () => {
         const { interop } = createCountingInteropServices();
         interop.scripts.set('com.test.Old', () => ({
