@@ -8,6 +8,7 @@
  * Loads the configured classpath and the implicitly imported Java packages into the synthetic
  * classpath document. Split out of the Java interop service (#558).
  */
+import * as fs from 'fs';
 import { Mutable } from 'langium';
 import { CancellationToken, MessageConnection, RequestType } from 'vscode-jsonrpc/node.js';
 import { Classpath, JavaClass } from './generated/ast.js';
@@ -43,6 +44,22 @@ interface PackageInfoParams {
  */
 interface ClassPathInfoParams {
     classPathEntries: string[]
+}
+
+/**
+ * Java's URLClassLoader reads a URL as a folder of classes only when it ends with a slash, and
+ * silently takes anything else for a JAR. So an existing folder gets the slash here; every
+ * other entry (JAR, `/*` wildcard, a path that does not exist on this machine) is unchanged.
+ */
+function withFolderSlash(entry: string): string {
+    if (entry.endsWith('/')) {
+        return entry;
+    }
+    try {
+        return fs.statSync(entry).isDirectory() ? entry + '/' : entry;
+    } catch {
+        return entry; // missing or not readable: the Java side decides
+    }
 }
 
 /** Structural dependencies {@link ClasspathLoader} needs from the front class. */
@@ -102,7 +119,7 @@ export class ClasspathLoader {
             if (entry.startsWith('[') && entry.endsWith(']')) {
                 return entry;
             }
-            return 'file:' + entry;
+            return 'file:' + withFolderSlash(entry);
         });
         return this.sendRequestSafe(loadClasspathRequest, { classPathEntries: entries }, false, token);
     }

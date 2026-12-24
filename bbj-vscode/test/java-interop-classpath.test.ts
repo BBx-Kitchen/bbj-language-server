@@ -9,6 +9,9 @@
  * `loadClasspath`'s entry mapping and failure fallback, and `loadImplicitImports`'s simple-name
  * copies, java.sql handling, bulk-path junk-entry tolerance, top-level packages and reset().
  */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { MessageConnection, RequestType } from 'vscode-jsonrpc/node.js';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { Classpath, JavaClass } from '../src/language/generated/ast.js';
@@ -98,6 +101,25 @@ describe('ClasspathLoader (#558)', () => {
         expect(result).toBe(true);
         expect(loadClasspathRequests).toHaveLength(1);
         expect(loadClasspathRequests[0].classPathEntries).toEqual(['[custom-classpath-entry]', 'file:some/dir']);
+    });
+
+    test('loadClasspath sends an existing folder with a trailing slash, so its classes are found', async () => {
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'bbj-classpath-'));
+        const jar = path.join(folder, 'app.jar');
+        fs.writeFileSync(jar, '');
+        try {
+            await createLoader().loadClasspath([folder, folder + '/', folder + '/*', jar, folder + '/missing']);
+            expect(loadClasspathRequests[0].classPathEntries).toEqual([
+                `file:${folder}/`, `file:${folder}/`, `file:${folder}/*`, `file:${jar}`, `file:${folder}/missing`
+            ]);
+        } finally {
+            fs.rmSync(folder, { recursive: true, force: true });
+        }
+    });
+
+    test('loadClasspath sends an entry it cannot look up unchanged instead of failing', async () => {
+        await createLoader().loadClasspath(['bad\0path', '/x.jar']);
+        expect(loadClasspathRequests[0].classPathEntries).toEqual(['file:bad\0path', 'file:/x.jar']);
     });
 
     test('loadClasspath returns false when connect rejects', async () => {
