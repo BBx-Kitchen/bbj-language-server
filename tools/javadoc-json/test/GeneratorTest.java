@@ -52,10 +52,10 @@ public class GeneratorTest {
                 "[{\"name\":\"Button\",\"docu\":\"Creates a button.\\n\\nParameter title\",\"params\":[{\"name\":\"title\",\"type\":\"String\"}]}]"),
             "Button: own constructor, not Base's; bare @param kept, got " + section(classes.get("Button"), "constructors"));
 
-        check(JavadocJson.losses(out, Map.of("p", json), Set.of("p")).isEmpty(), "losses: same files");
-        check(JavadocJson.losses(out, Map.of(), Set.of("p")).size() == 1, "losses: package gone");
+        check(JavadocJson.losses(out, Map.of("p", json), Set.of("p"), Set.of()).isEmpty(), "losses: same files");
+        check(JavadocJson.losses(out, Map.of(), Set.of("p"), Set.of()).size() == 1, "losses: package gone");
         String bare = json.replaceAll("\"docu\":\"(?:\\\\.|[^\"\\\\])*\"", "\"docu\":\"\"");
-        check(JavadocJson.losses(out, Map.of("p", bare), null).size() == 1, "losses: descriptions gone");
+        check(JavadocJson.losses(out, Map.of("p", bare), null, Set.of()).size() == 1, "losses: descriptions gone");
         check(JavadocJson.descriptions(bare) == 0 && JavadocJson.descriptions(json) > 10, "descriptions: counts only entries with text");
 
         incompleteSources();
@@ -84,10 +84,23 @@ public class GeneratorTest {
         String before = Files.readString(out.resolve("q.json"));
 
         Files.delete(src.resolve("src/q/B.java"));
+        write(src.resolve("src/q/Plain.java"), "package q; public class Plain { public B x() { return null; } }");
         Run r = generate(src);
-        check(r.status == 1 && r.err.contains("B") && r.err.contains("ALLOW_LOSS=1"), "a described class disappears: refused, got " + r);
+        check(r.status == 1 && r.err.contains("missing: B") && r.err.contains("ALLOW_LOSS=1"), "a described class that others use disappears: refused, got " + r);
         check(Files.readString(out.resolve("q.json")).equals(before), "refused: nothing written");
+        write(src.resolve("src/q/Plain.java"), plain);
+        write(src.resolve("src/other/User.java"), "package other; import q.B; public class User { B b; }");
+        r = generate(src);
+        check(r.status == 1 && r.err.contains("missing: B"), "a described class that another package imports disappears: refused, got " + r);
         check(generate(src, "--allow-loss").status == 0, "a described class disappears, --allow-loss: written");
+
+        // The branch job compares with the trunk files: trunk may have classes the branch does not.
+        Files.writeString(out.resolve("q.json"), before);
+        Files.delete(src.resolve("src/other/User.java"));
+        write(src.resolve("src/q/Plain.java"), "package q; import other.B; /* B */ public class Plain { /** {@link B} */ public void x(B b) {} }");
+        r = generate(src);
+        check(r.status == 0 && r.err.contains("not in these sources: B") && !Files.readString(out.resolve("q.json")).contains("The B."),
+            "a described class that nothing uses is not there: written, with a note, got " + r);
 
         Files.delete(src.resolve("src/q/Plain.java"));
         check(generate(src).status == 0, "a class without any description disappears: written");

@@ -149,14 +149,14 @@ public class JavadocJson {
         }
         Files.createDirectories(out);
         Map<String, List<Type>> byPackage = new TreeMap<>();
-        Set<String> refused = new TreeSet<>();
+        Set<String> refused = new TreeSet<>(), used = new HashSet<>();
         for (Path root : roots) {
-            parseRoot(root, prefixes, all, onlyPackages, byPackage, refused);
+            parseRoot(root, prefixes, all, onlyPackages, byPackage, refused, used);
         }
         // Packages read only so that their methods can be inherited (e.g. com.basis.bbj.proxyif).
         Map<String, List<Type>> lookupOnly = new TreeMap<>();
         if (!inheritPrefixes.isEmpty()) {
-            for (Path root : roots) parseRoot(root, inheritPrefixes, all, null, lookupOnly, refused);
+            for (Path root : roots) parseRoot(root, inheritPrefixes, all, null, lookupOnly, refused, used);
             lookupOnly.keySet().removeAll(byPackage.keySet());
         }
         Flare.Index idx = null;
@@ -173,7 +173,7 @@ public class JavadocJson {
         }
         Map<String, String> json = new TreeMap<>();
         byPackage.forEach((pkg, types) -> json.put(pkg, toJson(pkg, types)));
-        refused.addAll(losses(out, json, onlyPackages));
+        refused.addAll(losses(out, json, onlyPackages, used));
         if (!refused.isEmpty()) {
             refused.forEach(System.err::println);
             if (!allowLoss) {
@@ -229,11 +229,12 @@ public class JavadocJson {
 
     /**
      * What is wrong with the new files, also against the files already in out: a listed package
-     * without classes, a class with descriptions that is gone, or more than a tenth of a package's
-     * descriptions. An input that is there but incomplete (bbjdocs with moved pages, an empty
+     * without classes, a class with descriptions that is gone although other sources use it, or
+     * more than a tenth of a package's descriptions. A class that is gone and that nothing uses is
+     * only reported: out may be from another BBj version (the 26.10 job compares with trunk's files). An input that is there but incomplete (bbjdocs with moved pages, an empty
      * checkout) shows up here and nowhere else.
      */
-    static List<String> losses(Path out, Map<String, String> json, Set<String> listed) throws IOException {
+    static List<String> losses(Path out, Map<String, String> json, Set<String> listed, Set<String> used) throws IOException {
         Set<String> packages = new TreeSet<>(json.keySet());
         List<String> r = new ArrayList<>();
         if (listed != null) {
@@ -251,7 +252,10 @@ public class JavadocJson {
             String old = Files.readString(f);
             Map<String, Integer> oldClasses = classes(old), newClasses = classes(now);
             List<String> gone = oldClasses.keySet().stream().filter(c -> oldClasses.get(c) > 0 && !newClasses.containsKey(c)).toList();
-            if (!gone.isEmpty()) r.add(pkg + ": no longer there: " + String.join(", ", gone));
+            List<String> missing = gone.stream().filter(c -> used.contains(pkg + "." + c)).toList();
+            List<String> removed = gone.stream().filter(c -> !used.contains(pkg + "." + c)).toList();
+            if (!missing.isEmpty()) r.add(pkg + ": used by other sources, but missing: " + String.join(", ", missing));
+            if (!removed.isEmpty()) System.err.println("note: " + pkg + ": not in these sources: " + String.join(", ", removed));
             int before = descriptions(old), after = descriptions(now);
             if (after * 10L < before * 9L) r.add(pkg + ": " + before + " descriptions before, " + after + " now");
         }
@@ -291,9 +295,37 @@ public class JavadocJson {
         return prefixes.stream().anyMatch(p -> pkg.equals(p) || pkg.startsWith(p + "."));
     }
 
-    /** Adds the types under root to byPackage, and to broken the source files of listed packages (null: all) that do not parse. */
+    /** The qualified names of the classes a source file may use: its imports, and its other names as classes of its own package. */
+    static Set<String> usedNames(CompilationUnitTree cu) {
+        Set<String> r = new HashSet<>(), imported = new HashSet<>(), names = new HashSet<>();
+        for (ImportTree i : cu.getImports()) {
+            String name = i.getQualifiedIdentifier().toString();
+            r.add(name);
+            if (i.isStatic()) r.add(name.substring(0, name.lastIndexOf('.')));
+            else imported.add(name.substring(name.lastIndexOf('.') + 1));
+        }
+        new TreeScanner<Void, Void>() {
+            @Override public Void visitImport(ImportTree t, Void v) { return null; }
+            @Override public Void visitIdentifier(com.sun.source.tree.IdentifierTree t, Void v) {
+                names.add(t.getName().toString());
+                return null;
+            }
+            @Override public Void visitMemberSelect(MemberSelectTree t, Void v) {
+                r.add(t.toString());
+                return super.visitMemberSelect(t, v);
+            }
+        }.scan(cu, null);
+        names.removeAll(imported);
+        if (cu.getPackageName() != null) names.forEach(n -> r.add(cu.getPackageName() + "." + n));
+        return r;
+    }
+
+    /**
+     * Adds the types under root to byPackage, to broken the source files of listed packages
+     * (null: all) that do not parse, and to used the classes that any source file uses.
+     */
     static void parseRoot(Path root, List<String> prefixes, boolean all, Set<String> listed,
-                          Map<String, List<Type>> byPackage, Set<String> broken) throws IOException {
+                          Map<String, List<Type>> byPackage, Set<String> broken, Set<String> used) throws IOException {
         List<File> files;
         try (Stream<Path> s = Files.walk(root)) {
             files = s.filter(p -> p.toString().endsWith(".java"))
@@ -325,6 +357,7 @@ public class JavadocJson {
                         continue;
                     }
                     String pkg = cu.getPackageName().toString();
+                    used.addAll(usedNames(cu));
                     if (!prefixes.isEmpty() && !under(pkg, prefixes)) continue;
                     if (error != null && (listed == null || listed.contains(pkg))) broken.add(error);
                     for (Tree t : cu.getTypeDecls()) {

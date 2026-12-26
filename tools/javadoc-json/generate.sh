@@ -10,11 +10,12 @@
 #   OUT_DIR      where the <package>.json files go (examples/javadoc in this repository)
 #
 # Writes nothing and exits 1, with the reasons, if a source file of a listed package does not
-# parse, a package in packages.txt has no classes, a described class in OUT_DIR would disappear,
-# a package would lose more than a tenth of its descriptions, or BBJDOCS has no pages.
+# parse, a package in packages.txt has no classes, other sources use a described class of
+# OUT_DIR that is missing, a package would lose more than a tenth of its descriptions, or
+# BBJDOCS has no pages.
 # ALLOW_LOSS=1 in the environment writes anyway. Exit status 2: wrong arguments.
 set -eu
-[ $# -eq 4 ] || { sed -n '2,16p' "$0"; exit 2; }
+[ $# -eq 4 ] || { sed -n '2,17p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 java=${JAVA_HOME:+$JAVA_HOME/bin/}java
 javac=${JAVA_HOME:+$JAVA_HOME/bin/}javac

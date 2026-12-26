@@ -85,13 +85,17 @@ The generator writes nothing, says what is wrong and exits 1 if
 - a source file of a listed package does not parse (cut off, a merge conflict),
 - a package in `packages.txt` has no public class in the sources, also when the output folder is
   empty,
-- a class with descriptions in the present file is gone,
+- a class with descriptions in the present file is gone, but other sources still use it,
 - a package would lose more than a tenth of its descriptions, or
 - the documentation folder has no pages.
 
-Usually a source is missing or the documentation pages moved. If the loss is intended, for example
-because a class was removed from BBj, run it once with `ALLOW_LOSS=1` (only `1` counts) and keep the
-new files: they are what the next run compares with. If a whole
+A class that is gone and that no other source uses is only noted (`note: ... not in these sources`).
+It was removed from BBj, or the output folder has the files of another version: the 26.10 job starts
+with the trunk files of this repository.
+
+When the run is refused, usually a source is missing or the documentation pages moved. If the loss
+is intended, run it once with `ALLOW_LOSS=1` (only `1` counts) and keep the new files: they are
+what the next run compares with. If a whole
 package was removed, take it out of `packages.txt` instead.
 
 ## Jenkins
