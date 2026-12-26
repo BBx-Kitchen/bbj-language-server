@@ -171,8 +171,8 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
 
     /**
      * The overload a call's arguments select (#556), instead of the linker's pick, which is
-     * the first declaration with the hovered name. Unchanged when the hovered name is not the
-     * callee of a call, the method is not overloaded, or the arguments do not decide.
+     * the first declaration with the hovered name; the first of those that fit equally well.
+     * Unchanged when the hovered name is not the callee of a call or the method is not overloaded.
      */
     protected selectOverload(linked: AstNode): AstNode {
         if (isBbjClass(linked) && this.referenceCstNode) {
@@ -199,14 +199,13 @@ export class BBjHoverProvider extends AstNodeHoverProvider {
         if (!call || !callee || offset < callee.offset || offset >= callee.end) {
             return linked;
         }
-        const candidates = overloadCandidates(linked);
+        const candidates = overloadCandidates(linked, call);
         if (candidates.length < 2) {
             return linked;
         }
         try {
             const argTypes = call.args.map(arg => arg.expression ? argumentTypeOf(arg.expression, this.typeInferer) : undefined);
-            const winners = bestOverloadCandidates(candidates, argTypes);
-            return winners.length === 1 ? winners[0].node : linked;
+            return bestOverloadCandidates(candidates, argTypes)[0].node;
         } catch (e) {
             logger.debug(() => `Overload selection for hover failed: ${String(e)}`);
             return linked;

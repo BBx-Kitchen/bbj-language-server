@@ -1,42 +1,48 @@
-import { AstNode, MaybePromise } from "langium";
+import { AstNode, CstUtils, GrammarUtils, LangiumDocument } from "langium";
 import type { BBjServices } from "./bbj-module.js";
 import { BBjDocumentationProvider } from "./bbj-doc-comment.js";
-import { AbstractSignatureHelpProvider } from "langium/lsp";
-import { SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, CancellationToken } from "vscode-languageserver";
+import type { SignatureHelpProvider } from "langium/lsp";
+import { SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, SignatureHelpParams } from "vscode-languageserver";
 import { isFunctionNodeDescription, type MethodData } from "./bbj-nodedescription-provider.js";
-import { ConstructorCall, isConstructorCall, isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
-import { constructorCandidates, selectedConstructor } from "./bbj-constructors.js";
-import { argumentTypeOf, bestOverloadCandidates, overloadCandidates } from "./bbj-overload-selector.js";
+import { ConstructorCall, Expression, isConstructorCall, isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
+import { constructorCandidates } from "./bbj-constructors.js";
+import { argumentTypeOf, bestOverloadCandidates, OverloadCandidate, overloadCandidates } from "./bbj-overload-selector.js";
 import type { TypeInferer } from "./bbj-type-inferer.js";
 import { getFunctionReference } from "./utils.js";
 
-export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
+export class BBjSignatureHelpProvider implements SignatureHelpProvider {
 
     protected readonly documentationProvider: BBjDocumentationProvider | undefined;
     protected readonly typeInferer: TypeInferer | undefined;
 
     constructor(services?: BBjServices) {
-        super();
         this.typeInferer = services?.types.Inferer;
         const provider = services?.documentation.DocumentationProvider;
         this.documentationProvider = provider instanceof BBjDocumentationProvider ? provider : undefined;
     }
 
-    override get signatureHelpOptions(): SignatureHelpOptions {
+    get signatureHelpOptions(): SignatureHelpOptions {
         return {
             triggerCharacters: ['(', ','],
             retriggerCharacters: [',', ')']
         };
     }
 
-    protected override getSignatureFromElement(element: AstNode, _cancelToken: CancellationToken): MaybePromise<SignatureHelp | undefined> {
+    provideSignatureHelp(document: LangiumDocument, params: SignatureHelpParams): SignatureHelp | undefined {
+        const rootNode = document.parseResult.value.$cstNode;
+        const offset = document.textDocument.offsetAt(params.position);
+        const leaf = rootNode && CstUtils.findLeafNodeAtOffset(rootNode, offset);
+        return leaf && this.getSignatureFromElement(leaf.astNode, offset);
+    }
+
+    protected getSignatureFromElement(element: AstNode, offset: number): SignatureHelp | undefined {
         // Find the enclosing method call
         const callNode = this.findEnclosingCall(element);
         if (!callNode) {
             return undefined;
         }
         if (isConstructorCall(callNode)) {
-            return this.constructorSignatures(callNode, element);
+            return this.constructorSignatures(callNode, offset);
         }
 
         // Get the reference to the function/method being called
@@ -52,15 +58,15 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         }
 
         // Determine the active parameter based on cursor position
-        const activeParameter = this.getActiveParameter(callNode, element);
+        const activeParameter = this.getActiveParameter(callNode, offset);
 
         // An overloaded method: every overload, the one the arguments select active (as hover
         // selects it, #556), instead of only the linker's pick, the first with that name (#774).
-        const candidates = functionRef.ref ? overloadCandidates(functionRef.ref) : [];
+        const candidates = functionRef.ref ? overloadCandidates(functionRef.ref, callNode) : [];
         if (candidates.length > 1) {
             return {
                 signatures: candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node))),
-                activeSignature: this.selectedOverloadIndex(callNode, candidates),
+                activeSignature: this.selectedOverloadIndex(callNode.args.map(arg => arg.expression), candidates, activeParameter),
                 activeParameter
             };
         }
@@ -75,15 +81,20 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         };
     }
 
-    /** Index in `candidates` of the overload the call's arguments select; 0 (the linked one) when they do not decide. */
-    protected selectedOverloadIndex(call: MethodCall, candidates: ReturnType<typeof overloadCandidates>): number {
+    /**
+     * Index in `candidates` of the overload the arguments select, the first of those that fit
+     * equally well. An argument not typed yet, as in `foo("a",|)`, counts as one of unknown type.
+     */
+    protected selectedOverloadIndex(args: (Expression | undefined)[], candidates: OverloadCandidate[], activeParameter: number): number {
         if (!this.typeInferer) {
             return 0;
         }
         try {
-            const argTypes = call.args.map(arg => arg.expression ? argumentTypeOf(arg.expression, this.typeInferer!) : undefined);
-            const winners = bestOverloadCandidates(candidates, argTypes);
-            return winners.length === 1 ? Math.max(0, candidates.indexOf(winners[0])) : 0;
+            const argTypes = args.map(arg => arg ? argumentTypeOf(arg, this.typeInferer!) : undefined);
+            while (activeParameter > 0 && argTypes.length <= activeParameter) {
+                argTypes.push(undefined);
+            }
+            return candidates.indexOf(bestOverloadCandidates(candidates, argTypes)[0]);
         } catch {
             return 0;
         }
@@ -93,20 +104,16 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
      * Signature help inside `new X(`: every constructor of X (BBj: the methods named like the
      * class), the one the arguments select active, each with its doc comment.
      */
-    protected constructorSignatures(call: ConstructorCall, element: AstNode): SignatureHelp | undefined {
-        if (call.$cstNode && !call.$cstNode.text.includes('(')) {
-            return undefined; // `new X[...]`: an array, no constructor
-        }
+    protected constructorSignatures(call: ConstructorCall, offset: number): SignatureHelp | undefined {
         const candidates = constructorCandidates(call);
         if (candidates.length === 0) {
             return undefined;
         }
-        const selected = this.typeInferer ? selectedConstructor(call, this.typeInferer) : undefined;
-        const signatures = candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node)));
+        const activeParameter = this.getActiveParameter(call, offset);
         return {
-            signatures,
-            activeSignature: selected ? Math.max(0, candidates.indexOf(selected)) : 0,
-            activeParameter: this.getActiveParameter(call, element)
+            signatures: candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node))),
+            activeSignature: this.selectedOverloadIndex(call.args, candidates, activeParameter),
+            activeParameter
         };
     }
 
@@ -121,35 +128,9 @@ export class BBjSignatureHelpProvider extends AbstractSignatureHelpProvider {
         return undefined;
     }
 
-    protected getActiveParameter(callNode: MethodCall | ConstructorCall, cursorNode: AstNode): number {
-        const args = callNode.args || [];
-        if (args.length === 0) {
-            return 0;
-        }
-
-        // Find which argument contains or precedes the cursor
-        let paramIndex = 0;
-        const cursorCst = cursorNode.$cstNode;
-        if (!cursorCst) {
-            return 0;
-        }
-
-        for (let i = 0; i < args.length; i++) {
-            const arg = args[i];
-            const argCst = arg.$cstNode;
-            if (!argCst) {
-                continue;
-            }
-
-            if (cursorCst.offset >= argCst.offset && cursorCst.offset <= argCst.end) {
-                paramIndex = i;
-                break;
-            } else if (cursorCst.offset > argCst.end) {
-                paramIndex = i + 1;
-            }
-        }
-
-        return Math.min(paramIndex, args.length - 1);
+    /** The parameter the cursor is in: the number of the call's own commas before it. */
+    protected getActiveParameter(callNode: MethodCall | ConstructorCall, offset: number): number {
+        return GrammarUtils.findNodesForKeyword(callNode.$cstNode, ',').filter(comma => comma.offset < offset).length;
     }
 
     /** The doc comment of a called BBj method, if it has one. */

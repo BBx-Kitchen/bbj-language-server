@@ -3,7 +3,7 @@ import { NodeFileSystem } from 'langium/node';
 import { parseHelper } from 'langium/test';
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { Diagnostic, DiagnosticSeverity } from 'vscode-languageserver';
-import { isMemberCall, isSymbolRef, Model } from '../../src/language/generated/ast.js';
+import { isJavaField, isJavaMethod, isMemberCall, isSymbolRef, Model } from '../../src/language/generated/ast.js';
 import { createBBjServices } from '../../src/language/bbj-module.js';
 import { UNKNOWN_JAVA_MEMBER_CODE } from '../../src/language/validations/check-unknown-java-member.js';
 import { indexJavaClasspathDocument, initializeWorkspace, shouldRunBBjTests } from '../test-helper.js';
@@ -102,5 +102,59 @@ classend
         const document = await validate(myList('        x = 1') + 'declare MyList ml!\nml! = new MyList()\nml!.add("x")\n');
         expect(linked(document, 'add')).toBe(true);
         expect(messagesAbout(document, 'add')).toEqual([]);
+    }, 60000);
+
+    // Accepted and rejected exactly as by bbjcpl -t.
+    const inClass = (superClass: string, body: string) => `
+use java.io.ByteArrayInputStream
+use java.util.AbstractList
+use java.util.ArrayList
+use java.util.HashMap
+use java.util.LinkedList
+use java.util.Vector
+use java.net.URLClassLoader
+use javax.swing.text.DefaultStyledDocument
+use javax.swing.text.PlainDocument
+class public Mine${superClass && ` extends ${superClass}`}
+    method public void go()
+        ${body}
+    methodend
+classend
+`;
+
+    test.runIf(run).each([
+        ['ArrayList', 'declare Vector v!\n        x = v!.modCount', 'modCount'],
+        ['ArrayList', 'declare LinkedList k!\n        k!.removeRange(0,1)', 'removeRange'],
+        ['AbstractList', 'declare ArrayList a!\n        x = a!.modCount', 'modCount'],
+        ['', 'declare HashMap h!\n        h!.finalize()', 'finalize'],
+        ['ClassLoader', 'x = URLClassLoader.registerAsParallelCapable()', 'registerAsParallelCapable'],
+        ['PlainDocument', 'x$ = DefaultStyledDocument.BAD_LOCATION', 'BAD_LOCATION'],
+    ])('in a class extending "%s": %s resolves and is clean', async (superClass, body, name) => {
+        const document = await validate(inClass(superClass, body));
+        expect(linked(document, name)).toBe(true);
+        expect(messagesAbout(document, name)).toEqual([]);
+    }, 60000);
+
+    test.runIf(run).each([
+        ['ArrayList', 'declare Vector v!\n        v!.removeRange(0,1)', 'removeRange', 'Vector'],
+        ['ArrayList', 'declare Vector v!\n        x = v!.elementCount', 'elementCount', 'Vector'],
+        ['AbstractList', 'declare ArrayList a!\n        a!.removeRange(0,1)', 'removeRange', 'ArrayList'],
+        ['', 'x = URLClassLoader.registerAsParallelCapable()', 'registerAsParallelCapable', 'ClassLoader'],
+        ['', 'x$ = DefaultStyledDocument.BAD_LOCATION', 'BAD_LOCATION', 'AbstractDocument'],
+    ])('in a class extending "%s": %s is one Error', async (superClass, body, name, declaring) => {
+        const document = await validate(inClass(superClass, body));
+        expect(linked(document, name)).toBe(false);
+        expect(messagesAbout(document, name)).toEqual([expect.stringContaining(`'${name}' is protected in ${declaring}:`)]);
+    }, 60000);
+
+    test.runIf(run)('a protected field and a public method called mark: the parentheses decide', async () => {
+        const target = async (body: string) => {
+            const document = await validate(inClass('ByteArrayInputStream', body));
+            expect(messagesAbout(document, 'mark')).toEqual([]);
+            return AstUtils.streamAllContents(document.parseResult.value).filter(isSymbolRef).map(n => n.symbol)
+                .find(r => r.$refText === 'mark')?.ref;
+        };
+        expect(isJavaMethod(await target('#mark(1)'))).toBe(true);
+        expect(isJavaField(await target('x = #mark'))).toBe(true);
     }, 60000);
 });

@@ -158,9 +158,10 @@ function sanitizeParameters(owner: Record<string, unknown>, ownerPath: string, n
  * usable per {@link isUsableJavaClassName}, and whose `typeField` (`type` for a field,
  * `returnType` for a method/constructor) is usable per {@link isUsableTypeName}. A present but
  * non-array `dto[arrayName]` becomes `[]`; an absent one is left alone. For every kept entry, also
- * sanitizes its `isDeprecated` flag, its `isStatic` flag when `sanitizeIsStatic` is true, and its
- * `parameters` array when `sanitizeParams` is true. The array is replaced only when something was
- * dropped, so a clean class keeps the identical array objects it arrived with.
+ * sanitizes its `isDeprecated` flag, its `isStatic` and `isProtected` flags and its
+ * `declaringClass` when `sanitizeIsStatic` is true, and its `parameters` array when
+ * `sanitizeParams` is true. The array is replaced only when something was dropped, so a clean class
+ * keeps the identical array objects it arrived with.
  */
 function sanitizeMemberArray(
     dto: Record<string, unknown>,
@@ -182,6 +183,7 @@ function sanitizeMemberArray(
             if (sanitizeIsStatic) {
                 sanitizeBooleanFlag(member, 'isStatic', `${path}.isStatic`, notes);
                 sanitizeBooleanFlag(member, 'isProtected', `${path}.isProtected`, notes);
+                sanitizeIdentifierStringField(member, 'declaringClass', notes, `${path}.declaringClass`);
             }
             if (sanitizeParams) {
                 sanitizeParameters(member, path, notes);
@@ -253,16 +255,17 @@ function isUsablePackageOrSimpleName(value: unknown): value is string {
     return typeof value === 'string' && value.length <= MAX_JAVA_IDENTIFIER_LENGTH;
 }
 
-/** Deletes a present `dto[key]` (`packageName`/`simpleName`) that is not a usable string, so a
- * caller's own derivation logic for a missing value applies to it instead. */
-function sanitizeIdentifierStringField(dto: Record<string, unknown>, key: string, notes: string[]): void {
+/** Deletes a present `dto[key]` (`packageName`/`simpleName`, or a member's `declaringClass`) that is
+ * not a usable string, so a caller's own derivation logic for a missing value applies to it
+ * instead. */
+function sanitizeIdentifierStringField(dto: Record<string, unknown>, key: string, notes: string[], path = key): void {
     const value = dto[key];
     if (!isPresent(value)) {
         return;
     }
     if (!isUsablePackageOrSimpleName(value)) {
         delete dto[key];
-        notes.push(`${key} removed`);
+        notes.push(`${path} removed`);
     }
 }
 

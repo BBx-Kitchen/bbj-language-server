@@ -241,6 +241,21 @@ describe('file-path completion integration (issue #456)', () => {
         expect(labels).toContain('util/');
     });
 
+    // A name followed by a dot is a file name here, not the receiver of a member access.
+    for (const [text, expected] of [
+        ['run "foo.<|>"', 'foo.bbj'],
+        ['run "foo.bb<|>"', 'foo.bbj'],
+        ['run "foo.bb<|>', 'foo.bbj'],
+        ['call "util/helper.b<|>"', 'helper.bbj'],
+        ['use ::foo.b<|>', 'foo.bbj'],
+        ['declare ::util/helper.<|>', 'helper.bbj']
+    ]) {
+        test(`offers the file after its dot: ${text}`, async () => {
+            mockFs();
+            expect((await complete(text)).map(i => i.label)).toEqual([expected]);
+        });
+    }
+
     test('does not fire for a second CALL argument string', async () => {
         const spy = vi.spyOn(fsProvider, 'readDirectory');
         await complete('call "a.bbj", "<|>');

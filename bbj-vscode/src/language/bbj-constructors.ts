@@ -1,4 +1,4 @@
-import type { CstNode } from 'langium';
+import { CstNode, GrammarUtils } from 'langium';
 import { BbjClass, ConstructorCall, isBbjClass, isJavaClass, isMethodDecl, JavaMethod, MethodDecl } from './generated/ast.js';
 import { getClass, getClassRefNode, MethodData, toMethodData } from './bbj-nodedescription-provider.js';
 import { argumentTypeOf, bestOverloadCandidates, OverloadCandidate } from './bbj-overload-selector.js';
@@ -18,8 +18,11 @@ export function isBbjConstructor(method: MethodDecl): boolean {
     return isBbjClass(method.$container) && method.name.toLowerCase() === method.$container.name.toLowerCase();
 }
 
-/** The constructors a `new` call can reach, BBj or Java, each with its signature data. */
+/** The constructors a `new` call can reach, BBj or Java, each with its signature data; none for an array (`new X[3]`). */
 export function constructorCandidates(call: ConstructorCall): OverloadCandidate[] {
+    if (GrammarUtils.findNodeForKeyword(call.$cstNode, '[')) {
+        return [];
+    }
     const klass = getClass(call.klass);
     if (isBbjClass(klass)) {
         return bbjConstructors(klass).map(node => ({ node, data: toMethodData(node) }));

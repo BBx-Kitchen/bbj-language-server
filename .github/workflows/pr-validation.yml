@@ -11,10 +11,21 @@ on:
       - 'bbj-vscode/tools/**'
       - 'bbj-vscode/syntaxes/**'
       - '.github/workflows/pr-validation.yml'
+  # Changes merged straight to main get the same check.
+  push:
+    branches:
+      - main
+    paths:
+      - 'bbj-intellij/**'
+      - 'bbj-vscode/src/language/**'
+      - 'bbj-vscode/tools/**'
+      - 'bbj-vscode/syntaxes/**'
+      - '.github/workflows/pr-validation.yml'
 
-# A newer push cancels the superseded run of the same pull request.
+# A newer push cancels the superseded run of the same pull request. Every
+# commit on main gets its own group, so none of those runs is cancelled.
 concurrency:
-  group: pr-validation-${{ github.event.pull_request.number }}
+  group: pr-validation-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:

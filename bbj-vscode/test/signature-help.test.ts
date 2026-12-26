@@ -1,0 +1,108 @@
+import { EmptyFileSystem } from 'langium';
+import { parseHelper } from 'langium/test';
+import { beforeAll, describe, expect, test } from 'vitest';
+import { Model } from '../src/language/generated/ast.js';
+import { createBBjTestServices } from './bbj-test-module.js';
+import { initializeWorkspace } from './test-helper.js';
+
+/** Which signature and which parameter signature help marks, and which overload hover shows. */
+describe('Signature help and hover on a call', () => {
+    const services = createBBjTestServices(EmptyFileSystem);
+    const parse = parseHelper<Model>(services.BBj);
+
+    beforeAll(async () => {
+        await initializeWorkspace(services.shared);
+    });
+
+    const source = `
+class public Cust
+    method public Cust()
+    methodend
+    method public Cust(BBjString id$)
+    methodend
+    method public Cust(BBjNumber n)
+    methodend
+    method public Cust(BBjString id$, BBjNumber n)
+    methodend
+    method public Cust foo()
+    methodend
+    method public Cust foo(BBjString a$)
+    methodend
+    method public Cust foo(BBjNumber a)
+    methodend
+    method public Cust foo(BBjString a$, BBjNumber b)
+    methodend
+classend
+declare Cust c!
+n = 5
+`;
+
+    // `|` marks the cursor.
+    async function at(line: string) {
+        const document = await parse(`${source}${line.replace('|', '')}\n`);
+        return { document, params: {
+            textDocument: { uri: document.uri.toString() },
+            position: document.textDocument.positionAt(source.length + line.indexOf('|'))
+        } };
+    }
+
+    async function signatureHelp(line: string) {
+        const { document, params } = await at(line);
+        return services.BBj.lsp.SignatureHelp!.provideSignatureHelp(document, params);
+    }
+
+    async function hover(line: string): Promise<string | undefined> {
+        const { document, params } = await at(line);
+        const content = await services.BBj.lsp.HoverProvider!.getHoverContent(document, params);
+        return (content?.contents as { value: string } | undefined)?.value;
+    }
+
+    for (const [line, label] of [
+        ['c!.foo(|n)', 'foo(BBjString a$)'],
+        ['z! = new Cust(|n)', 'Cust(BBjString id$)'],
+        ['c!.foo(|5)', 'foo(BBjNumber a)'],
+        ['c!.foo(|)', 'foo()'],
+        ['c!.foo("a",|)', 'foo(BBjString a$, BBjNumber b)'],
+        ['z! = new Cust(|5)', 'Cust(BBjNumber n)']
+    ]) {
+        test(`${line} marks ${label}`, async () => {
+            const help = await signatureHelp(line);
+            expect(help!.signatures[help!.activeSignature!].label).toBe(label);
+        });
+    }
+
+    test('hover on a call whose arguments fit several overloads shows the first of those', async () => {
+        expect(await hover('c!.f|oo(n)')).toContain('foo(BBjString a$)');
+        expect(await hover('c!.f|oo(5)')).toContain('foo(BBjNumber a)');
+    });
+
+    test('new X[...] is an array: hover shows the class, and there is no signature help', async () => {
+        for (const line of ['z! = new C|ust[3]', 'z! = new C|ust[(3)]']) {
+            expect(await hover(line)).toBe('__class Cust__\n\n');
+        }
+        for (const line of ['z! = new Cust[|3]', 'z! = new Cust[(|3)]', 'z! = new Cust[(3)|]']) {
+            expect(await signatureHelp(line)).toBeUndefined();
+        }
+    });
+
+    for (const [line, parameter] of [
+        ['z! = new Cust(|)', 0],
+        ['z! = new Cust(|"a",1)', 0],
+        ['z! = new Cust("a"|,1)', 0],
+        ['z! = new Cust("a",|1)', 1],
+        ['z! = new Cust("a",1|)', 1],
+        ['c!.foo(|)', 0],
+        ['c!.foo("a"|)', 0],
+        ['c!.foo("a",|)', 1],
+        ['c!.foo("a",1|)', 1],
+        ['c!.foo("a",len("b")|)', 1],
+        ['c!.foo("a",c!.foo(1|))', 0],
+        ['c!.foo(n[1,2]|)', 0],
+        ['c!.foo("a",1).foo("b"|)', 0],
+        ['c!.foo("a",1).foo("b",1|)', 1]
+    ] as const) {
+        test(`${line} marks parameter ${parameter}`, async () => {
+            expect((await signatureHelp(line))!.activeParameter).toBe(parameter);
+        });
+    }
+});
