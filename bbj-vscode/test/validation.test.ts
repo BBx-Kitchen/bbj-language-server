@@ -57,29 +57,37 @@ describe('BBj validation', async () => {
 
     });
 
-    test('KeyedFile statement invalid options', async () => {
+    test('VKEYED and XKEYED take MODE too, in any case and before or after ERR (bbjcpl accepts them)', async () => {
         const validationResult = await validate(`
         VKEYED "MYFILE",10,80,1000,MODE="somemode"
         XKEYED "MYFILE",10,80,1000,MODE="somemode"
+        mkeyed "MYFILE",10,80,1000,mode="somemode"
+        xkeyed "MYFILE",10,80,1000,mode="somemode",err=*next
+        MKEYED "MYFILE",10,80,1000,ERR=*next,MODE="somemode"
         `);
-
-        expectError(validationResult, 'MODE option only supported in MKEYED Verb.', {
-            node: findFirst(validationResult.document, isKeyedFileStatement),
-            property: 'mode'
-        });
-        expectError(validationResult, 'MODE option only supported in MKEYED Verb.', {
-            node: findByIndex(validationResult.document, isKeyedFileStatement, 1),
-            property: 'mode'
-        });
+        expect(validationResult.document.parseResult.parserErrors).toHaveLength(0);
+        expectNoIssues(validationResult);
     });
-    
-    test('CISAM and JKEYED do not take MODE either (bbjcpl rejects it)', async () => {
+
+    test('NEVAL and SEVAL take a default value (bbjcpl accepts it), but no third argument', async () => {
+        expectNoIssues(await validate(`
+        x=neval("1/0",0)
+        y$=seval("x$(10,10)","")
+        z=neval("1/0",0,err=*next)
+        `));
+        const tooMany = await validate(`
+        x=neval("1",0,1)
+        `);
+        expect(tooMany.diagnostics.map(d => d.message)).toEqual([expect.stringContaining("'NEVAL()' accepts at most 2 arguments")]);
+    });
+
+    test('CISAM and JKEYED do not take MODE (bbjcpl rejects it)', async () => {
         const validationResult = await validate(`
         CISAM "MYFILE",10,80,1000,MODE="somemode"
         JKEYED "MYFILE",10,80,1000,MODE="somemode"
         `);
         for (const index of [0, 1]) {
-            expectError(validationResult, 'MODE option only supported in MKEYED Verb.', {
+            expectError(validationResult, 'MODE option only supported in MKEYED, VKEYED and XKEYED Verbs.', {
                 node: findByIndex(validationResult.document, isKeyedFileStatement, index),
                 property: 'mode'
             });

@@ -1,6 +1,26 @@
 import { AstNode, AstUtils, JSDocComment, JSDocDocumentationProvider, JSDocParagraph, JSDocRenderOptions, JSDocTag, LangiumDocuments, NameProvider, isJSDoc, parseJSDoc } from 'langium';
 import type { LangiumServices } from 'langium/lsp';
 import { BbjClass, ClassMember, isBbjClass, isProgram } from './generated/ast.js';
+import { logger } from './logger.js';
+
+/**
+ * Parses a `/** ... *\/` doc comment. A block tag whose text starts with an inline tag
+ * (`@throws {@link X} when bad`) has that text as its content; Langium's parser leaves the
+ * tag empty and puts the text in a paragraph of its own after it.
+ */
+export function parseDocComment(comment: string): JSDocComment {
+    const doc = parseJSDoc(comment);
+    for (let i = doc.elements.length - 2; i >= 0; i--) {
+        const element = doc.elements[i];
+        const next = doc.elements[i + 1];
+        // Text after an empty line does not match: the empty line is part of the tag's content.
+        if (isBlockTag(element) && element.content.inlines.length === 0 && !isBlockTag(next)) {
+            Object.assign(element, { content: next });
+            doc.elements.splice(i + 1, 1);
+        }
+    }
+    return doc;
+}
 
 /**
  * Renders a parsed `/** ... *\/` doc comment the way Javadoc presents it: a deprecation
@@ -10,7 +30,7 @@ import { BbjClass, ClassMember, isBbjClass, isProgram } from './generated/ast.js
  * Langium's own `JSDocComment.toMarkdown()` renders every block tag as `*@param* — text`,
  * one paragraph per tag, and leaves `{@code x}` as `{*@code* — x}`.
  *
- * @param doc        the parsed comment
+ * @param doc        the parsed comment ({@link parseDocComment})
  * @param renderLink resolves `{@link X}` to a markdown link; `undefined` falls back to Langium's default
  * @param omitParameters leave out the Parameters section (signature help shows each parameter's text itself)
  */
@@ -21,7 +41,7 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
         ?? (/^[a-z][a-z0-9+.-]*:/i.test(target) ? `[${display}](${target})` : display);
     const options: JSDocRenderOptions = {
         renderLink: link,
-        renderTag: (tag) => tag.inline ? renderInlineTag(tag) : undefined
+        renderTag: (tag) => tag.inline ? renderInlineTag(tag, link) : undefined
     };
     const summary: string[] = [];
     const params: string[] = [];
@@ -45,7 +65,7 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
         const content = oneLine(element.content.toMarkdown(options));
         switch (element.name) {
             case 'param':
-                params.push(namedItem(content));
+                params.push(namedItem(element, options));
                 break;
             case 'return':
             case 'returns':
@@ -53,10 +73,10 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
                 break;
             case 'throws':
             case 'exception':
-                throws.push(namedItem(content));
+                throws.push(namedItem(element, options));
                 break;
             case 'see':
-                sees.push(seeItem(content, renderLink));
+                sees.push(startsWithInlineTag(element) ? `- ${content}` : seeItem(content, renderLink));
                 break;
             case 'deprecated':
                 deprecated.push(content);
@@ -108,19 +128,21 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
 /**
  * Each `@param` text by parameter name, lower case (BBj names are case-insensitive).
  *
- * @param doc        the parsed comment
+ * @param doc        the parsed comment ({@link parseDocComment})
  * @param renderLink as for {@link renderDocComment}
  */
 export function docCommentParameters(doc: JSDocComment, renderLink?: JSDocRenderOptions['renderLink']): Map<string, string> {
+    const link = (target: string, display: string) => renderLink?.(target, display) ?? display;
     const options: JSDocRenderOptions = {
-        renderLink: (target, display) => renderLink?.(target, display) ?? display,
-        renderTag: (tag) => tag.inline ? renderInlineTag(tag) : undefined
+        renderLink: link,
+        renderTag: (tag) => tag.inline ? renderInlineTag(tag, link) : undefined
     };
     const result = new Map<string, string>();
     for (const tag of doc.getTags('param')) {
-        const match = /^(\S+)\s*([\s\S]*)$/.exec(oneLine(tag.content.toMarkdown(options)));
-        if (match && !result.has(match[1].toLowerCase())) {
-            result.set(match[1].toLowerCase(), match[2]);
+        const [name, text] = splitName(tag, options);
+        const key = name.replace(/^`|`$/g, '').toLowerCase(); // `@param {@code p_a} text`
+        if (key && !result.has(key)) {
+            result.set(key, text);
         }
     }
     return result;
@@ -130,22 +152,43 @@ function isBlockTag(element: JSDocParagraph | JSDocTag): element is JSDocTag {
     return 'name' in element && !element.inline;
 }
 
-/** `{@code x}` and `{@literal x}` as inline code; other inline tags (links) keep Langium's rendering. */
-function renderInlineTag(tag: JSDocTag): string | undefined {
+function startsWithInlineTag(tag: JSDocTag): boolean {
+    return tag.content.inlines.length > 0 && 'name' in tag.content.inlines[0];
+}
+
+/**
+ * `{@code x}` and `{@literal x}` as inline code, links through `link`; other inline tags keep
+ * Langium's rendering. Langium's own link rendering ends the target at the first space, also
+ * inside a parameter list: `{@link #add(BBjNumber, BBjNumber) label}`.
+ */
+function renderInlineTag(tag: JSDocTag, link: (target: string, display: string) => string): string | undefined {
+    const text = tag.content.toString().trim();
     if (tag.name === 'code' || tag.name === 'literal') {
-        return `\`${tag.content.toString().trim()}\``;
+        return `\`${text}\``;
+    }
+    if (tag.name === 'link' || tag.name === 'linkplain' || tag.name === 'linkcode') {
+        const [target] = /^(?:\([^)]*\)|\S)*/.exec(text)!;
+        const display = text.substring(target.length).trim() || target;
+        return link(target, tag.name === 'linkcode' ? `\`${display}\`` : display);
     }
     return undefined;
 }
 
-/** `name rest of text` as a list item `- \`name\` — rest of text`. */
-function namedItem(content: string): string {
-    const match = /^(\S+)\s*([\s\S]*)$/.exec(content);
-    if (!match) {
-        return `- ${content}`;
-    }
-    const [, name, text] = match;
-    return text ? `- \`${name}\` — ${text}` : `- \`${name}\``;
+/** The name a `@param` or `@throws` text starts with, a word or an inline tag, and the text after it. */
+function splitName(tag: JSDocTag, options: JSDocRenderOptions): [name: string, text: string] {
+    const content = oneLine(tag.content.toMarkdown(options));
+    const name = startsWithInlineTag(tag)
+        ? oneLine(tag.content.inlines[0].toMarkdown(options))
+        : /^\S*/.exec(content)![0];
+    return [name, content.substring(name.length).trim()];
+}
+
+/** `name rest of text` as a list item `- \`name\` — rest of text`; a name that is a link stays one. */
+function namedItem(tag: JSDocTag, options: JSDocRenderOptions): string {
+    const [name, text] = splitName(tag, options);
+    const isMarkdown = startsWithInlineTag(tag) && /^[[`]/.test(name);
+    const item = !name || isMarkdown ? `- ${name}` : `- \`${name}\``;
+    return text ? `${item} — ${text}` : item;
 }
 
 /** `@see X more text`: X becomes a link to its definition when it resolves. */
@@ -209,16 +252,23 @@ export class BBjDocumentationProvider extends JSDocDocumentationProvider {
     /** The BBj class named `name`: in the documented node's program first, then in the index. */
     protected findBbjClass(node: AstNode, name: string): BbjClass | undefined {
         const simple = name.split('.').pop()!.toLowerCase();
-        const program = AstUtils.getContainerOfType(node, isProgram);
-        const local = program && AstUtils.streamAllContents(program).find((n): n is BbjClass => isBbjClass(n) && n.name.toLowerCase() === simple);
+        const local = this.findClassInProgram(AstUtils.getContainerOfType(node, isProgram), simple);
         if (local) {
             return local;
         }
-        const description = this.indexManager.allElements().find(e => e.type === BbjClass.$type && e.name.toLowerCase() === simple);
-        const node2 = description?.node ?? (description && this.langiumDocuments.hasDocument(description.documentUri)
-            ? AstUtils.streamAst(this.langiumDocuments.getDocument(description.documentUri)!.parseResult.value).find(n => isBbjClass(n) && n.name.toLowerCase() === simple)
+        // By type: the index keeps each document's classes apart until that document changes.
+        const description = this.indexManager.allElements(BbjClass.$type).find(e => e.name.toLowerCase() === simple);
+        const indexed = description?.node ?? (description && this.langiumDocuments.hasDocument(description.documentUri)
+            ? this.findClassInProgram(this.langiumDocuments.getDocument(description.documentUri)!.parseResult.value, simple)
             : undefined);
-        return isBbjClass(node2) ? node2 : undefined;
+        return isBbjClass(indexed) ? indexed : undefined;
+    }
+
+    /** The class with the lower-case name `name`; the grammar allows classes only as a program's own statements. */
+    protected findClassInProgram(program: AstNode | undefined, name: string): BbjClass | undefined {
+        return isProgram(program)
+            ? program.statements.find((s): s is BbjClass => isBbjClass(s) && s.name?.toLowerCase() === name)
+            : undefined;
     }
 
     /** A markdown link to `target`'s name, in the form Langium's own links use (`uri#Lline,col`). */
@@ -231,12 +281,19 @@ export class BBjDocumentationProvider extends JSDocDocumentationProvider {
         const uri = AstUtils.getDocument(target).uri.with({ fragment: `L${line + 1},${character + 1}` });
         return `[${display}](${uri.toString()})`;
     }
+
     override getDocumentation(node: AstNode): string | undefined {
         const comment = this.commentProvider.getComment(node);
-        if (comment && isJSDoc(comment)) {
-            return renderDocComment(parseJSDoc(comment), (link, display) => this.documentationLinkRenderer(node, link, display));
+        if (!comment || !isJSDoc(comment)) {
+            return undefined;
         }
-        return undefined;
+        try {
+            return renderDocComment(parseDocComment(comment), (link, display) => this.documentationLinkRenderer(node, link, display));
+        } catch (e) {
+            // An error here would end the completion list at this item: show the comment as it is.
+            logger.warn(`Rendering a doc comment failed: ${String(e)}`);
+            return comment;
+        }
     }
 
     /**
@@ -248,7 +305,7 @@ export class BBjDocumentationProvider extends JSDocDocumentationProvider {
         if (!comment || !isJSDoc(comment)) {
             return undefined;
         }
-        const doc = parseJSDoc(comment);
+        const doc = parseDocComment(comment);
         const renderLink = (link: string, display: string) => this.documentationLinkRenderer(node, link, display);
         return {
             documentation: renderDocComment(doc, renderLink, true),

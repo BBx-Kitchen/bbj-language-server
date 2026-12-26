@@ -125,6 +125,7 @@ export class JavaInteropTestService extends JavaInteropService {
             createSysGuiClass(this.classpath),
             createControlClass(this.classpath),
             createButtonClass(this.classpath),
+            createSliderClass(this.classpath),
             createJavaLangObjectClass(this.classpath),
             createJavaUtilDateClass(this.classpath),
             createJavaUtilListClass(this.classpath),
@@ -543,8 +544,12 @@ function createControlClass(container: Classpath): JavaClass {
 
 // Protected members (bug 35686): java-interop lists them on the class and its subclasses,
 // flagged; BBj code may use them only inside a BBj class that extends the class.
-function makeProtected<T extends JavaMethod | JavaField>(member: T): T {
+// Without a `declaringClass` the member stands for what an older service sends.
+function makeProtected<T extends JavaMethod | JavaField>(member: T, declaringClass?: string): T {
     member.isProtected = true
+    if (declaringClass) {
+        member.declaringClass = declaringClass
+    }
     return member
 }
 
@@ -559,6 +564,30 @@ function createButtonClass(container: Classpath): JavaClass {
     // the inherited protected members (bug 35686)
     clazz.methods.push(makeProtected(makeMethod(clazz, 'onEvent', 'void')))
     clazz.fields = [makeField(clazz, 'MODE_TEXT', 'long', { isStatic: true }), makeProtected(makeField(clazz, 'eventCount', 'int'))]
+    clazz.superClasses = ['com.test.Control', 'java.lang.Object']
+    return clazz
+}
+
+// A sibling of Button whose protected members name the class that declares them, as the service
+// sends them: some its own (onEvent is redeclared), some inherited from Control or Object.
+function createSliderClass(container: Classpath): JavaClass {
+    const clazz = createTestClass(container, 'Slider')
+    clazz.methods = [
+        // a field and a method with the same name, like mark in java.io.ByteArrayInputStream
+        makeMethod(clazz, 'mark', 'java.util.HashMap'),
+        makeMethod(clazz, 'level', 'java.util.HashMap', [], { isStatic: true }),
+        makeMethod(clazz, 'pick', 'java.lang.String', [{ name: 'p_any', type: 'java.lang.Object' }]),
+        makeProtected(makeMethod(clazz, 'pick', 'java.util.HashMap', [{ name: 'p_text', type: 'java.lang.String' }]), 'com.test.Slider'),
+        makeProtected(makeMethod(clazz, 'onEvent', 'void'), 'com.test.Slider'),
+        makeProtected(makeMethod(clazz, 'register', 'boolean', [], { isStatic: true }), 'com.test.Control'),
+        makeProtected(makeMethod(clazz, 'finalize', 'void'), 'java.lang.Object')
+    ]
+    clazz.fields = [
+        makeProtected(makeField(clazz, 'mark', 'int'), 'com.test.Slider'),
+        makeProtected(makeField(clazz, 'level', 'int', { isStatic: true }), 'com.test.Slider'),
+        makeProtected(makeField(clazz, 'KIND', 'int', { isStatic: true }), 'com.test.Control'),
+        makeProtected(makeField(clazz, 'eventCount', 'int'), 'com.test.Control')
+    ]
     clazz.superClasses = ['com.test.Control', 'java.lang.Object']
     return clazz
 }

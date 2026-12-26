@@ -1,7 +1,8 @@
 import { AstNode } from 'langium';
 import { MethodData, toMethodData } from './bbj-nodedescription-provider.js';
 import type { TypeInferer } from './bbj-type-inferer.js';
-import { Expression, JavaMethod, LibFunction, MethodDecl, isClass, isJavaClass, isJavaMethod, isLibFunction, isMethodDecl, isNumberLiteral, isPrefixExpression, isStringLiteral } from './generated/ast.js';
+import { accessibleFrom } from './java-protected-access.js';
+import { Expression, JavaClass, JavaMethod, LibFunction, MethodDecl, isClass, isJavaClass, isJavaMethod, isLibFunction, isMethodDecl, isNumberLiteral, isPrefixExpression, isStringLiteral } from './generated/ast.js';
 
 /**
  * Overload selection for call sites (#478). The linker resolves an overloaded method
@@ -28,10 +29,11 @@ export function fitsArity(method: MethodData, argCount: number): boolean {
 /**
  * Returns the overload of the linked declaration that best fits the call, judged by
  * argument count and argument-type affinity — the linked signature itself when it wins
- * or when there is nothing better to choose from.
+ * or when there is nothing better to choose from. Given the `call`, protected Java overloads
+ * it cannot access are left out.
  */
-export function findBestOverload(resolved: AstNode | undefined, linked: MethodData, argTypes: ArgumentType[]): MethodData {
-    const siblings = resolved ? siblingOverloads(resolved) : [];
+export function findBestOverload(resolved: AstNode | undefined, linked: MethodData, argTypes: ArgumentType[], call?: AstNode): MethodData {
+    const siblings = resolved ? siblingOverloads(resolved, call) : [];
     if (siblings.length === 0) {
         return linked;
     }
@@ -128,12 +130,12 @@ export interface OverloadCandidate {
 
 /**
  * Like `siblingOverloads`, but keeps the originating node paired with its `MethodData` and
- * always puts the linked declaration first.
+ * always puts the linked declaration first. Given the `call`, protected Java overloads it cannot
+ * access are left out.
  */
-export function overloadCandidates(linked: AstNode): OverloadCandidate[] {
+export function overloadCandidates(linked: AstNode, call?: AstNode): OverloadCandidate[] {
     if (isJavaMethod(linked) && isJavaClass(linked.$container)) {
-        const siblings = linked.$container.methods.filter(m => m !== linked && m.name === linked.name);
-        return [linked, ...siblings].map(node => ({ node, data: node }));
+        return [linked, ...javaSiblings(linked, linked.$container, call)].map(node => ({ node, data: node }));
     }
     if (isMethodDecl(linked)) {
         const name = linked.name.toLowerCase();
@@ -164,10 +166,15 @@ export function bestOverloadCandidates(candidates: OverloadCandidate[], argTypes
     return pool.filter(c => scoreOverload(c.data, argTypes) === bestScore);
 }
 
+function javaSiblings(method: JavaMethod, javaClass: JavaClass, call: AstNode | undefined): JavaMethod[] {
+    const siblings = javaClass.methods.filter(m => m !== method && m.name === method.name);
+    return call ? siblings.filter(accessibleFrom(call, javaClass)) : siblings;
+}
+
 /** All other declarations sharing the resolved declaration's name and container. */
-function siblingOverloads(node: AstNode): MethodData[] {
+function siblingOverloads(node: AstNode, call: AstNode | undefined): MethodData[] {
     if (isJavaMethod(node) && isJavaClass(node.$container)) {
-        return node.$container.methods.filter(m => m !== node && m.name === node.name);
+        return javaSiblings(node, node.$container, call);
     }
     if (isMethodDecl(node)) {
         const name = node.name.toLowerCase();

@@ -606,11 +606,12 @@ The MSGBOX() function creates a message dialog box and returns a value that iden
 MSGBOX(message: string, options?: num, title?: string, button1?: string, button2?: string, button3?: string, MODE?!: string, TIM?!: int, ERR?!: lineref): int
 
 /@@
-`NEVAL(str{,ERR=lineref})`
+`NEVAL(str{,num}{,ERR=lineref})`
 
 The NEVAL() function is intended to replace the use of EXECUTE for the purpose of evaluating numeric expressions in public programs.
+The optional second argument is a default value that is returned if evaluating the expression fails.
 @/
-NEVAL(expression: string, ERR?!: lineref): num
+NEVAL(expression: string, default_value?: num, ERR?!: lineref): num
 
 /@@
 `NOT(string{,ERR=lineref})`
@@ -791,12 +792,13 @@ In BBj 4.0 and higher, the SERVERENV() function returns the value of the specifi
 SERVERENV(varname: string, IND?!: int, ERR?!: lineref): string
 
 /@@
-`SEVAL(str{,ERR=lineref})`
+`SEVAL(str1{,str2}{,ERR=lineref})`
 
 The SEVAL() function is intended to replace the use of EXECUTE for evaluating string expressions in public programs. 
-SEVAL() returns the value from the string expression in str after compiling and executing the str. 
+SEVAL() returns the value from the string expression in str1 after compiling and executing it.
+The optional second argument is a default value that is returned if evaluating the expression fails.
 @/
-SEVAL(expression: string, ERR?!: lineref): string
+SEVAL(expression: string, default_value?: string, ERR?!: lineref): string
 
 /@@
 `SGN(num{,ERR=lineref})`
