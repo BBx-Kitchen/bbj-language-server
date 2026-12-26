@@ -32,8 +32,13 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
   files had constructors as methods named `<init>`; the language server does not look
   constructors up yet.
 - Methods and fields a type inherits from the types it extends or implements are listed on the
-  type too, with the description of the declaring type (BBjWindow lists BBjControl's methods).
+  type too (BBjWindow lists BBjControl's methods). The type's own page describes them if there is
+  one (`BBjMDI::addMenuBar`), else the page of the nearest supertype, else the declaring type's
+  text. If the type itself declares another overload of the method, its page may be about that one
+  only (`BBjGrid::setDragType`): the inherited overload then keeps its text, if it has any.
   Constructors are not inherited.
+- `{@inheritDoc}` in a method's javadoc is replaced by the description it inherits, or by nothing
+  if the sources have none.
   Supertypes in `com.basis.bbj.proxyif` are read for this but not written out.
 - Description: the Flare page first (a page titled `BBjWindow` or `BBjWindow::addButton`,
   `Interface X::y` for interfaces; the section under the heading `Description`), else the source
@@ -49,26 +54,49 @@ Needs JDK 21 or later; about 10 seconds. Only the sources are parsed, no classpa
   - A page named `Class_method.htm` whose title names another method of the class has a
     copy-paste error in either the title or the file name (`bbjeditbox_getmaxlength.htm` titled
     `BBjEditBox::setMaxLength`). It is used for both names, but only where no other page has one.
+    The same for another class: `BBjTabDeselectedEvent_getTitle.htm` is titled
+    `BBjTabSelectedEvent::getTitle`.
+  - Pages describe methods. A constant with the name of a method (`FOCUS`, `focus()`) gets no page.
+- All files are written to temporary files first and then moved into place. The file of a package
+  that is no longer in `packages.txt` is removed, if this generator wrote it. `genjdoc.bbj`,
+  `java.util.json` and `com.basiscomponents.json` (a package without classes) are not its files
+  and stay.
 
 ## Checking a change
 
-`test.sh` runs `test/GeneratorTest.java` on the small source tree in `test/fixture`: which
+`test.sh` runs `test/GeneratorTest.java`: on the small source tree in `test/fixture`, which
 methods and types are written, inherited methods with the base class's description (also from
-a package-private base class), block tags as text. The language-server side (hover on an
+a package-private base class), block tags as text; on source trees it makes itself, the refusals,
+the writing and removing of files, `{@inheritDoc}` and which page describes a method. It also runs
+`test/compare_test.py` if there is a `python3`. The language-server side (hover on an
 inherited method) is `bbj-vscode/test/hover-java-inherited.test.ts`.
 
-`compare.py OLD_DIR NEW_DIR` lists per package the classes and methods (by name and number of
-parameters) that are missing or extra, and the descriptions lost or gained; at the end the class
-descriptions, fields and constructor descriptions lost, one per line. Against the hand-made
-files (`git archive 4139941c^ examples/javadoc`) all of these are 0 as of 2026-12-23; the
-methods missing there are private and package-private.
+`compare.py OLD_DIR NEW_DIR` lists per package the classes and methods that are missing or extra,
+and the descriptions lost or gained; at the end the totals and every loss, one per line: classes
+and methods with a description that are gone, and descriptions, fields and return types lost.
+Methods are compared by parameter types, or by the number of parameters where a file has no types.
+Against the hand-made files (`git archive 4139941c^ examples/javadoc`) the 19 missing classes are
+package-private and no class or method that is still written lost its description (2026-12-24).
 
 ## When an input is incomplete
 
-The generator compares with the files it is about to replace. If a listed package would disappear
-or lose more than a tenth of its descriptions, it writes nothing, lists the packages and exits 1:
-usually a source is missing or the documentation pages moved. If the loss is intended, run it with
-`ALLOW_LOSS=1`.
+The generator writes nothing, says what is wrong and exits 1 if
+
+- a source file of a listed package does not parse (cut off, a merge conflict),
+- a package in `packages.txt` has no public class in the sources, also when the output folder is
+  empty,
+- a class with descriptions in the present file is gone, but other sources still use it,
+- a package would lose more than a tenth of its descriptions, or
+- the documentation folder has no pages.
+
+A class that is gone and that no other source uses is only noted (`note: ... not in these sources`).
+It was removed from BBj, or the output folder has the files of another version: the 26.10 job starts
+with the trunk files of this repository.
+
+When the run is refused, usually a source is missing or the documentation pages moved. If the loss
+is intended, run it once with `ALLOW_LOSS=1` (only `1` counts) and keep the new files: they are
+what the next run compares with. If a whole
+package was removed, take it out of `packages.txt` instead.
 
 ## Jenkins
 
@@ -83,6 +111,8 @@ tools/javadoc-json/jenkins.sh --push     # also commit examples/javadoc and push
 ```
 
 The commit message names the input revisions and carries `[skip ci]`, so it publishes no preview
-build. The job needs svn, git, JDK 21, read access to bbjdocs over ssh, and for `--push` a
+build. `--push` is refused unless the checkout is at the current `main` of the remote, so that no
+other commit is pushed with it; if the push fails, the commit is taken back and the next run tries
+again. The job needs svn, git, JDK 21, read access to bbjdocs over ssh, and for `--push` a
 credential that can push to BBx-Kitchen/bbj-language-server. `jenkins.sh --help` lists the options
 and the environment variables for other sources.

@@ -53,26 +53,27 @@ class Flare {
                 int paren = m.indexOf('(');
                 if (paren > 0) m = m.substring(0, paren).trim();
                 if (!IDENT.matcher(cls).matches() || !IDENT.matcher(m).matches()) continue;
-                String key = cls.toLowerCase() + "::" + m.toLowerCase();
-                // A page named Class_method.htm whose title names another method of the class:
-                // either the title or the file name is a copy-paste error (bbjeditbox_getmaxlength.htm
-                // is titled BBjEditBox::setMaxLength, BBjLDAPEntry::getAttributeValues is in
-                // bbjldapentry_getattributevalue.htm). Such a page fills only keys no other page has.
-                String stem = page.getFileName().toString().replaceFirst("\\.html?$", "");
+                String key = (cls + "::" + m).toLowerCase(Locale.ROOT);
+                // A page named Class_method.htm whose title names another method or class: either the
+                // title or the file name is a copy-paste error (bbjeditbox_getmaxlength.htm is titled
+                // BBjEditBox::setMaxLength, BBjTabDeselectedEvent_getTitle.htm BBjTabSelectedEvent::getTitle).
+                // Such a page fills only keys no other page has, for both names. (Some file names only
+                // have more before the class: interface_commongrid_getcolumnstyle.htm.)
+                String stem = page.getFileName().toString().replaceFirst("\\.html?$", "").toLowerCase(Locale.ROOT);
                 int us = stem.lastIndexOf('_');
-                String fileMethod = us > 0 && stem.substring(0, us).equalsIgnoreCase(cls) ? stem.substring(us + 1).toLowerCase() : null;
-                if (fileMethod != null && !fileMethod.equals(m.toLowerCase()) && IDENT.matcher(fileMethod).matches()) {
-                    doubtful.putIfAbsent(key, docu);
-                    doubtful.putIfAbsent(cls.toLowerCase() + "::" + fileMethod, docu);
-                } else {
+                String fileKey = us > 0 && us < stem.length() - 1 ? stem.substring(0, us) + "::" + stem.substring(us + 1) : key;
+                if (fileKey.equals(key)) {
                     methods.putIfAbsent(key, docu);
+                } else {
+                    doubtful.putIfAbsent(key, docu);
+                    doubtful.putIfAbsent(fileKey, docu);
                 }
             } else {
                 // Class titles: "BBjWindow", also "BBjPrintPreview Methods", "BBjHttpSession (Deprecated)",
                 // "BBjWebManager / BBjBuiManager" (one page for both names).
                 String t = title.replaceFirst("\\s*\\(Deprecated\\)$", "").replaceFirst("\\s+Methods$", "");
                 for (String name : t.split("\\s*/\\s*")) {
-                    if (IDENT.matcher(name).matches()) classes.putIfAbsent(name.toLowerCase(), docu);
+                    if (IDENT.matcher(name).matches()) classes.putIfAbsent(name.toLowerCase(Locale.ROOT), docu);
                 }
             }
         }
