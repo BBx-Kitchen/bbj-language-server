@@ -45,13 +45,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Reflective signature canaries and class-file marker assertions for every LSP4IJ member this
  * plugin overrides or calls (#544, closing #554 as a subset). Every lookup names its
  * exact parameter and return types, so a breaking signature change fails a test here instead of
- * failing only at run time in a live IDE. Measured against the LSP4IJ 0.21.0 jar pinned in
+ * failing only at run time in a live IDE. Measured against the LSP4IJ 0.31.2 jar pinned in
  * {@code build.gradle.kts}; bumping that pin should re-run this whole class against the new jar.
  */
 class Lsp4ijCouplingCanaryTest {
 
     @Test
-    void theExperimentalMarkerIsRetainedInTheClassFileOnlyWhichIsWhyThisTestReadsBytecode() {
+    void theExperimentalMarkerIsRetainedInTheClassFileOnlyWhichIsWhyThisTestReadsBytecode() throws Exception {
         Retention retention = ApiStatus.Experimental.class.getAnnotation(Retention.class);
         assertNotNull(retention, "ApiStatus.Experimental must itself carry a @Retention meta-annotation");
         assertEquals(java.lang.annotation.RetentionPolicy.CLASS, retention.value(),
@@ -59,33 +59,30 @@ class Lsp4ijCouplingCanaryTest {
                 + "class reads bytecode instead of calling isAnnotationPresent");
 
         // The trap, made executable: a runtime annotation lookup answers false whether or not the
-        // marker is present on a class with CLASS retention. LSPCompletionFeature genuinely does
-        // carry the marker (see theThreeFeatureClassesStillCarryTheExperimentalMarker below), yet
-        // this reflective check reports it absent -- proving why the rest of this class must read
-        // the class file instead of trusting isAnnotationPresent.
-        assertFalse(LSPCompletionFeature.class.isAnnotationPresent(ApiStatus.Experimental.class),
+        // marker is present, as the annotation has CLASS retention. LSPClientFeatures.handleTelemetryEvent
+        // genuinely carries the marker (see theClientFeatureClassesAreStableExceptTheMeasuredMember
+        // below), yet this reflective check reports it absent -- proving why the rest of this class
+        // must read the class file instead of trusting isAnnotationPresent.
+        Method marked = LSPClientFeatures.class.getMethod("handleTelemetryEvent", com.google.gson.JsonElement.class);
+        assertFalse(marked.isAnnotationPresent(ApiStatus.Experimental.class),
             "a runtime annotation lookup for a CLASS-retention marker always answers false, even "
                 + "though the class file itself references the descriptor");
     }
 
     @Test
-    void theThreeFeatureClassesStillCarryTheExperimentalMarker() {
-        // The literal #554 acceptance target: these three classes were experimental when #554 was
-        // filed. A false here means the vendor graduated the API to stable, and every canary in
-        // this class needs a deliberate re-audit against the new, non-experimental contract.
-        assertTrue(referencesAnnotation(LSPCompletionFeature.class, EXPERIMENTAL_DESCRIPTOR),
-            "LSPCompletionFeature no longer references the experimental marker -- re-audit #554");
-        assertTrue(referencesAnnotation(LSPClientFeatures.class, EXPERIMENTAL_DESCRIPTOR),
-            "LSPClientFeatures no longer references the experimental marker -- re-audit #554");
-        assertTrue(referencesAnnotation(LSPDocumentLinkFeature.class, EXPERIMENTAL_DESCRIPTOR),
-            "LSPDocumentLinkFeature no longer references the experimental marker -- re-audit #554");
-    }
-
-    @Test
-    void theFormattingFeatureClassStillCarriesTheExperimentalMarker() {
-        assertTrue(referencesAnnotation(LSPFormattingFeature.class, EXPERIMENTAL_DESCRIPTOR),
-            "LSPFormattingFeature no longer references the experimental marker -- the vendor "
-                + "graduated the API and the formatting switch needs a re-audit");
+    void theClientFeatureClassesAreStableExceptTheMeasuredMember() {
+        // Experimental when #554 was filed; LSP4IJ 0.31 made the client features API stable
+        // (re-audited 2026-12-29 for the 0.30.1 -> 0.31.2 raise). A marker that comes back on one
+        // of these classes needs a new look at what this plugin overrides.
+        for (Class<?> type : new Class<?>[] {
+                LSPCompletionFeature.class, LSPDocumentLinkFeature.class, LSPFormattingFeature.class}) {
+            assertFalse(referencesAnnotation(type, EXPERIMENTAL_DESCRIPTOR),
+                type.getSimpleName() + " is marked experimental again -- re-audit this coupling");
+        }
+        // This plugin does not use the one member of LSPClientFeatures that is still marked.
+        assertEquals(java.util.Set.of("handleTelemetryEvent(Lcom/google/gson/JsonElement;)V"),
+            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(LSPClientFeatures.class, EXPERIMENTAL_DESCRIPTOR),
+            "LSPClientFeatures's experimental markers changed -- re-audit this coupling");
     }
 
     @Test
@@ -119,35 +116,12 @@ class Lsp4ijCouplingCanaryTest {
         // means a deliberate re-audit, since this plugin relies on these members staying stable.
         assertFalse(referencesAnnotation(LanguageClientImpl.class, EXPERIMENTAL_DESCRIPTOR),
             "LanguageClientImpl is now marked experimental -- re-audit this coupling");
-        // LSP4IJ 0.30.1 added per-workspace-folder overloads of the two factory methods and
-        // marked only those experimental. BbjLanguageServerFactory implements the Project-only
-        // methods, which stay unmarked (re-audited 2026-11-27 for the 0.21.0 -> 0.30.1 raise).
-        // Any other marking -- the class, or a method this plugin implements -- still trips this.
-        assertEquals(java.util.Set.of(
-                "createConnectionProvider(Lcom/intellij/openapi/project/Project;"
-                    + "Lorg/eclipse/lsp4j/WorkspaceFolder;)"
-                    + "Lcom/redhat/devtools/lsp4ij/server/StreamConnectionProvider;",
-                "createLanguageClient(Lcom/intellij/openapi/project/Project;"
-                    + "Lorg/eclipse/lsp4j/WorkspaceFolder;)"
-                    + "Lcom/redhat/devtools/lsp4ij/client/LanguageClientImpl;"),
-            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(LanguageServerFactory.class, EXPERIMENTAL_DESCRIPTOR),
-            "LanguageServerFactory's experimental markers changed -- re-audit this coupling");
-        // LSP4IJ 0.30.1 marked experimental only its new per-workspace-folder and multi-server
-        // lookups. This plugin calls the single-server forms -- getServerStatus(String),
-        // start(String, StartOptions), stop(String, StopOptions), getLanguageServer(String) --
-        // which stay unmarked (re-audited 2026-11-27 for the 0.21.0 -> 0.30.1 raise).
-        assertEquals(java.util.Set.of(
-                "getServerStatus(Ljava/lang/String;Lorg/eclipse/lsp4j/WorkspaceFolder;)"
-                    + "Lcom/redhat/devtools/lsp4ij/ServerStatus;",
-                "start(Ljava/lang/String;Lorg/eclipse/lsp4j/WorkspaceFolder;"
-                    + "Lcom/redhat/devtools/lsp4ij/LanguageServerManager$StartOptions;)V",
-                "stop(Ljava/lang/String;Lorg/eclipse/lsp4j/WorkspaceFolder;"
-                    + "Lcom/redhat/devtools/lsp4ij/LanguageServerManager$StopOptions;)V",
-                "getLanguageServer(Ljava/lang/String;Lcom/intellij/openapi/vfs/VirtualFile;)"
-                    + "Ljava/util/concurrent/CompletableFuture;",
-                "getLanguageServers(Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;"),
-            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(LanguageServerManager.class, EXPERIMENTAL_DESCRIPTOR),
-            "LanguageServerManager's experimental markers changed -- re-audit this coupling");
+        // 0.30.1 marked the per-workspace-folder and multi-server members of these two; 0.31 made
+        // them stable (re-audited 2026-12-29 for the 0.30.1 -> 0.31.2 raise).
+        assertFalse(referencesAnnotation(LanguageServerFactory.class, EXPERIMENTAL_DESCRIPTOR),
+            "LanguageServerFactory is marked experimental again -- re-audit this coupling");
+        assertFalse(referencesAnnotation(LanguageServerManager.class, EXPERIMENTAL_DESCRIPTOR),
+            "LanguageServerManager is marked experimental again -- re-audit this coupling");
         assertFalse(referencesAnnotation(ServerStatus.class, EXPERIMENTAL_DESCRIPTOR),
             "ServerStatus is now marked experimental -- re-audit this coupling");
         assertFalse(referencesAnnotation(StreamConnectionProvider.class, EXPERIMENTAL_DESCRIPTOR),

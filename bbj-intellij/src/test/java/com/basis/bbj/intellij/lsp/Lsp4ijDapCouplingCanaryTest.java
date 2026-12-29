@@ -43,27 +43,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * or calls ({@code BbjDebugAdapterDescriptorFactory}, {@code BbjDebugAdapterDescriptor},
  * {@code BbjDebugRunConfiguration}, {@code BbjDebugRunConfigurationOptions}, {@code BbjDapClient}). Each lookup names
  * exact parameter and return types, so a signature change in a new LSP4IJ fails here, not in a
- * live debug session. Measured against the LSP4IJ 0.30.1 jar pinned in {@code build.gradle.kts}.
+ * live debug session. Measured against the LSP4IJ 0.31.2 jar pinned in {@code build.gradle.kts}.
  * <p>
- * LSP4IJ's developer guide calls the whole DAP API experimental, but in the 0.30.1 class files
- * only {@link DebugAdapterDescriptorFactory} carries {@code @ApiStatus.Experimental} (on the
- * class). {@link #theExperimentalMarkersOnTheDapClassesAreExactlyTheMeasuredOnes} pins that, so
- * any change in marking forces a re-audit.
+ * LSP4IJ 0.31 made the DAP API stable, except two members this plugin does not use.
+ * {@link #theExperimentalMarkersOnTheDapClassesAreExactlyTheMeasuredOnes} pins that, so any
+ * change in marking forces a re-audit.
  */
 class Lsp4ijDapCouplingCanaryTest {
 
     @Test
     void theExperimentalMarkersOnTheDapClassesAreExactlyTheMeasuredOnes() {
-        // Exactly the class itself, no member (javap -v -p on the 0.30.1 jar, 2026-11-30: one
-        // RuntimeInvisibleAnnotations ApiStatus$Experimental, on the class).
-        assertEquals(java.util.Set.of("<class>"),
-            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(DebugAdapterDescriptorFactory.class, EXPERIMENTAL_DESCRIPTOR),
-            "DebugAdapterDescriptorFactory's experimental markers changed -- the DAP API may have "
-                + "graduated or narrowed; re-audit the debug package against the stable contract");
+        // Measured on the 0.31.2 jar with javap -v -p, 2026-12-29.
+        assertEquals(java.util.Set.of("createDisassemblyBreakpointHandler(Lcom/intellij/xdebugger/XDebugSession;"
+                + "Lcom/intellij/openapi/project/Project;)"
+                + "Lcom/redhat/devtools/lsp4ij/dap/disassembly/breakpoints/DisassemblyBreakpointHandlerBase;"),
+            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(DebugAdapterDescriptor.class, EXPERIMENTAL_DESCRIPTOR),
+            "DebugAdapterDescriptor's experimental markers changed -- re-audit the debug package");
+        assertEquals(java.util.Set.of("isSupportsClipboardContext()Z"),
+            Lsp4ijClassFileMarkers.declarationsAnnotatedWith(DAPClient.class, EXPERIMENTAL_DESCRIPTOR),
+            "DAPClient's experimental markers changed -- re-audit BbjDapClient");
         for (Class<?> type : new Class<?>[] {
-                DebugAdapterDescriptor.class, ServerReadyConfig.class, DAPProcessTerminatedListener.class,
+                DebugAdapterDescriptorFactory.class, ServerReadyConfig.class, DAPProcessTerminatedListener.class,
                 DAPRunConfigurationBase.class, DAPRunConfigurationOptionsBase.class,
-                DebugAdapterManager.class, DebugMode.class, DebugAdapterServerDefinition.class}) {
+                DebugAdapterManager.class, DebugMode.class, DebugAdapterServerDefinition.class,
+                DAPDebugProcess.class, ServerTrace.class}) {
             assertFalse(referencesAnnotation(type, EXPERIMENTAL_DESCRIPTOR),
                 type.getSimpleName() + " is now marked experimental -- re-audit the debug package");
         }
@@ -83,8 +86,8 @@ class Lsp4ijDapCouplingCanaryTest {
         assertTrue(Modifier.isAbstract(startServer.getModifiers()),
             "startServer() must stay abstract -- the BBj descriptor returns a NopProcessHandler from it");
 
-        // LSP4IJ calls startServer(DebugMode); for LAUNCH the 0.30.1 body calls startServer()
-        // (checked with javap -c on 2026-11-27). The BBj descriptor relies on that and does not
+        // LSP4IJ calls startServer(DebugMode); for LAUNCH the 0.31.2 body calls startServer()
+        // (checked in its source on 2026-12-29). The BBj descriptor relies on that and does not
         // override this one; if it became final or abstract the delegation must be re-checked.
         Method startServerForMode = d.getMethod("startServer", DebugMode.class);
         assertEquals(ProcessHandler.class, startServerForMode.getReturnType());
@@ -152,7 +155,7 @@ class Lsp4ijDapCouplingCanaryTest {
      * session, which wraps {@code connectToServer}: for DWC/BUI it chains the browser onto it, and
      * a failure becomes a message without Java class names. The browser relies on LSP4IJ
      * completing that future after the {@code launch} and {@code configurationDone} responses
-     * (0.30.1, {@code CompletableFuture.allOf} in {@code DAPClient.initialize}); the message relies
+     * (0.31.2, {@code CompletableFuture.allOf} in {@code DAPClient.initialize}); the message relies
      * on {@code DAPDebugProcess$1.run} stopping a cancelled session without printing, and on the public {@code DAPDebugProcess.print}. A
      * reflective check cannot see either, so a changed signature here means re-checking both in
      * the source.
@@ -173,11 +176,6 @@ class Lsp4ijDapCouplingCanaryTest {
 
         assertOverridable(DebugAdapterDescriptor.class, "createClient", DAPClient.class, DAPDebugProcess.class,
             Map.class, boolean.class, DebugMode.class, ServerTrace.class, DAPClient.class);
-
-        for (Class<?> type : new Class<?>[] {DAPClient.class, DAPDebugProcess.class, ServerTrace.class}) {
-            assertFalse(referencesAnnotation(type, EXPERIMENTAL_DESCRIPTOR),
-                type.getSimpleName() + " is now marked experimental -- re-audit BbjDapClient");
-        }
     }
 
     @Test

@@ -40,9 +40,8 @@ class Lsp4ijImportAllowlistTest {
     /**
      * Deliberately hand-written -- see {@link #thisTestDoesNotDeriveTheAllowlistFromTheScan()}.
      * Seventeen files, each mapped to the simple vendor symbols it references. The five in
-     * {@code debug/} use LSP4IJ's DAP API, which LSP4IJ's guide calls experimental (in the
-     * 0.30.1 class files only {@code DebugAdapterDescriptorFactory} is marked); their members are
-     * pinned by {@code Lsp4ijDapCouplingCanaryTest}.
+     * {@code debug/} use LSP4IJ's DAP API (stable since 0.31); their members are pinned by
+     * {@code Lsp4ijDapCouplingCanaryTest}.
      */
     private static final Map<String, Set<String>> ALLOWLIST = Map.ofEntries(
         Map.entry("com/basis/bbj/intellij/actions/BbjRunActionBase.java", Set.of("ServerStatus")),
