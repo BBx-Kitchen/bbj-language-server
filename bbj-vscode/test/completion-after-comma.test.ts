@@ -90,3 +90,22 @@ describe('the comma a text ends on', () => {
         expect(lastToken('print 1,', 'full')).toBe('ENDLINE_PRINT_COMMA');
     });
 });
+
+describe('the completion parser at the comma a text ends on', () => {
+    const parser = bbjServices.parser.CompletionParser;
+
+    // Choosing the next item with no token left took over a second for INPUT and READ.
+    test.each(['input name$,', 'read a,', 'print 1,', 'x = max(1,'])('stops there and leaves it over: %j', text => {
+        const result = parser.parse(text);
+        expect(result.tokens.slice(result.tokenIndex).map(t => t.tokenType.name)).toEqual([',']);
+        expect(parser.currIdx).toBe(result.tokens.length - 2);
+    });
+
+    test('parses the next text from the start again', () => {
+        const expected = parser.parse('a = 1').elementStack;
+        parser.parse('input name$,');
+        const result = parser.parse('a = 1');
+        expect(result.tokenIndex).toBe(result.tokens.length);
+        expect(result.elementStack).toEqual(expected);
+    });
+});
