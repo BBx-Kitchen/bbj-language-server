@@ -105,4 +105,75 @@ n = 5
             expect((await signatureHelp(line))!.activeParameter).toBe(parameter);
         });
     }
+
+    describe('the cursor on a space in a complete call', () => {
+        for (const [line, label, parameter] of [
+            ['c!.foo("a",| 1)', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a", | 1)', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a"| , 1)', 'foo(BBjString a$, BBjNumber b)', 0],
+            ['c!.foo(| "a", 1)', 'foo(BBjString a$, BBjNumber b)', 0],
+            ['c!.foo(| )', 'foo()', 0],
+            ['z! = new Cust("a",| 1)', 'Cust(BBjString id$, BBjNumber n)', 1],
+            ['c!.foo("a"| + new Cust(5).foo(), 1)', 'foo(BBjString a$, BBjNumber b)', 0],
+            ['z! = new Cust(len("b")| , 1)', 'Cust(BBjString id$, BBjNumber n)', 0]
+        ] as const) {
+            test(`${JSON.stringify(line)} marks ${label}, parameter ${parameter}`, async () => {
+                const help = await signatureHelp(line);
+                expect(help!.signatures[help!.activeSignature!].label).toBe(label);
+                expect(help!.activeParameter).toBe(parameter);
+            });
+        }
+
+        test('there is no signature help on a space outside the call', async () => {
+            for (const line of ['c!.foo("a")| ', 'n =| len("a")', 'c!.foo("a") |; n = 2', 'print n| ']) {
+                expect(await signatureHelp(line), line).toBeUndefined();
+            }
+        });
+    });
+
+    describe('a call that is not complete yet', () => {
+        for (const [line, label, parameter] of [
+            ['c!.foo(|', 'foo()', 0],
+            ['c!.foo("a",|', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a", |', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a", 1|', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo(|5', 'foo(BBjNumber a)', 0],
+            ['c!.foo("a|', 'foo(BBjString a$)', 0],
+            ['z! = new Cust(|', 'Cust()', 0],
+            ['z! = new Cust("a", |', 'Cust(BBjString id$, BBjNumber n)', 1],
+            ['c!.foo("a", c!.foo(|', 'foo()', 0],
+            ['c!.foo(("a"), |', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a", n[1, |', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a;(",|', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['n = 1; c!.foo("a", |; n = 2', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['if c!.foo("a", | then n = 1', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['z! = new Cust("a",|)', 'Cust(BBjString id$, BBjNumber n)', 1],
+            ['z! = new Cust("a", |)', 'Cust(BBjString id$, BBjNumber n)', 1],
+            ['z! = new Cust(|, 1)', 'Cust(BBjString id$, BBjNumber n)', 0],
+            ['c!.foo("a", new Cust("a", |), 1)', 'Cust(BBjString id$, BBjNumber n)', 1],
+            ['c!.foo("a", |\nprint n\nc!.foo()', 'foo(BBjString a$, BBjNumber b)', 1]
+        ] as const) {
+            test(`${JSON.stringify(line)} marks ${label}, parameter ${parameter}`, async () => {
+                const help = await signatureHelp(line);
+                expect(help!.signatures[help!.activeSignature!].label).toBe(label);
+                expect(help!.activeParameter).toBe(parameter);
+            });
+        }
+
+        test('there is no signature help in a remark or outside a call', async () => {
+            for (const line of ['rem c!.foo("a", |', 'n = (1 + |', 'print n|', 'print n, |']) {
+                expect(await signatureHelp(line), line).toBeUndefined();
+            }
+        });
+
+        test('the document itself is not changed or replaced', async () => {
+            const { document, params } = await at('c!.foo("a", |');
+            const { value } = document.parseResult;
+            const text = document.textDocument.getText();
+            await services.BBj.lsp.SignatureHelp!.provideSignatureHelp(document, params);
+            expect(document.parseResult.value).toBe(value);
+            expect(document.textDocument.getText()).toBe(text);
+            expect(services.shared.workspace.LangiumDocuments.getDocument(document.uri)).toBe(document);
+        });
+    });
 });

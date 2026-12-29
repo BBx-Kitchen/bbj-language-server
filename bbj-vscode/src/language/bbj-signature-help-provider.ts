@@ -1,8 +1,8 @@
-import { AstNode, CstUtils, GrammarUtils, LangiumDocument } from "langium";
+import { AstNode, CstUtils, DocumentState, GrammarUtils, LangiumDocument, LangiumDocumentFactory, ScopeComputation } from "langium";
 import type { BBjServices } from "./bbj-module.js";
 import { BBjDocumentationProvider } from "./bbj-doc-comment.js";
 import type { SignatureHelpProvider } from "langium/lsp";
-import { SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, SignatureHelpParams } from "vscode-languageserver";
+import { CancellationToken, SignatureHelp, SignatureInformation, ParameterInformation, SignatureHelpOptions, SignatureHelpParams } from "vscode-languageserver";
 import { isFunctionNodeDescription, type MethodData } from "./bbj-nodedescription-provider.js";
 import { ConstructorCall, Expression, isConstructorCall, isMethodCall, isMethodDecl, MethodCall } from "./generated/ast.js";
 import { constructorCandidates } from "./bbj-constructors.js";
@@ -14,8 +14,12 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
 
     protected readonly documentationProvider: BBjDocumentationProvider | undefined;
     protected readonly typeInferer: TypeInferer | undefined;
+    protected readonly documentFactory: LangiumDocumentFactory | undefined;
+    protected readonly scopeComputation: ScopeComputation | undefined;
 
     constructor(services?: BBjServices) {
+        this.documentFactory = services?.shared.workspace.LangiumDocumentFactory;
+        this.scopeComputation = services?.references.ScopeComputation;
         this.typeInferer = services?.types.Inferer;
         const provider = services?.documentation.DocumentationProvider;
         this.documentationProvider = provider instanceof BBjDocumentationProvider ? provider : undefined;
@@ -28,11 +32,54 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
         };
     }
 
-    provideSignatureHelp(document: LangiumDocument, params: SignatureHelpParams): SignatureHelp | undefined {
-        const rootNode = document.parseResult.value.$cstNode;
+    async provideSignatureHelp(document: LangiumDocument, params: SignatureHelpParams, cancelToken = CancellationToken.None): Promise<SignatureHelp | undefined> {
         const offset = document.textDocument.offsetAt(params.position);
-        const leaf = rootNode && CstUtils.findLeafNodeAtOffset(rootNode, offset);
-        return leaf && this.getSignatureFromElement(leaf.astNode, offset);
+        const text = document.textDocument.getText();
+        // Only code with syntax errors can miss something, so finished code is not scanned.
+        const candidates = document.parseResult.parserErrors.length > 0 ? completedCallTexts(text, offset) : [];
+        for (const candidate of candidates) {
+            const copy = await this.linkableCopy(document, candidate, cancelToken);
+            const help = copy && this.signatureAt(copy, offset);
+            if (help) {
+                return help;
+            }
+        }
+        return this.signatureAt(document, offset);
+    }
+
+    protected signatureAt(document: LangiumDocument, offset: number): SignatureHelp | undefined {
+        const rootNode = document.parseResult.value.$cstNode;
+        if (!rootNode) {
+            return undefined;
+        }
+        const leaf = CstUtils.findLeafNodeAtOffset(rootNode, offset);
+        if (leaf && !leaf.hidden) {
+            return this.getSignatureFromElement(leaf.astNode, offset);
+        }
+        // On a space, as in `foo(1,| 2)`: the code before it tells which call the cursor is in.
+        const before = document.textDocument.getText().slice(0, offset).trimEnd().length;
+        const previous = before > 0 ? CstUtils.findLeafNodeAtOffset(rootNode, before - 1) : undefined;
+        let element: AstNode | undefined = previous?.astNode;
+        // Not a call that already ended before the cursor.
+        while (element && (element.$cstNode?.end ?? 0) <= offset) {
+            element = element.$container;
+        }
+        return element && this.getSignatureFromElement(element, offset);
+    }
+
+    /**
+     * A throwaway copy of the document with other text, whose references resolve on access. It is
+     * never registered or indexed. It keeps the URI, so that relative `use` paths resolve and an
+     * open PREFIX file still counts as open.
+     */
+    protected async linkableCopy(document: LangiumDocument, text: string, cancelToken: CancellationToken): Promise<LangiumDocument | undefined> {
+        if (!this.documentFactory || !this.scopeComputation) {
+            return undefined;
+        }
+        const copy = this.documentFactory.fromString(text, document.uri);
+        copy.localSymbols = await this.scopeComputation.collectLocalSymbols(copy, cancelToken);
+        copy.state = DocumentState.ComputedScopes;
+        return copy;
     }
 
     protected getSignatureFromElement(element: AstNode, offset: number): SignatureHelp | undefined {
@@ -51,7 +98,9 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
             return undefined;
         }
 
-        // Get the node description for the function
+        // Get the node description for the function. `ref` first: in a linkableCopy nothing is
+        // linked yet, and the description is only there once the reference is resolved.
+        const target = functionRef.ref;
         const functionDescription = functionRef.$nodeDescription;
         if (!functionDescription || !isFunctionNodeDescription(functionDescription)) {
             return undefined;
@@ -62,7 +111,7 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
 
         // An overloaded method: every overload, the one the arguments select active (as hover
         // selects it, #556), instead of only the linker's pick, the first with that name (#774).
-        const candidates = functionRef.ref ? overloadCandidates(functionRef.ref, callNode) : [];
+        const candidates = target ? overloadCandidates(target, callNode) : [];
         if (candidates.length > 1) {
             return {
                 signatures: candidates.map(c => this.createSignatureInformation(c.data, this.signatureDocumentation(c.node))),
@@ -72,7 +121,7 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
         }
 
         // Create signature information
-        const signature = this.createSignatureInformation(functionDescription, this.signatureDocumentation(functionRef.ref));
+        const signature = this.createSignatureInformation(functionDescription, this.signatureDocumentation(target));
 
         return {
             signatures: [signature],
@@ -172,4 +221,75 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
     protected toSimpleName(type: string): string {
         return type.split('.').pop() || type;
     }
+}
+
+/** Stands for an argument not typed yet. Not declared anywhere, so its type is unknown. */
+const MISSING_ARGUMENT = 'missingArgument__!';
+
+/**
+ * The text with the call at `offset` completed, in the order to try, or nothing if the call is
+ * complete. While typing `foo(1, ` or `new X(1, )` the parser drops the whole call; closing the
+ * open brackets (and an open string) and filling in the argument at the cursor keeps it.
+ * Everything before `offset` stays as it is.
+ */
+export function completedCallTexts(text: string, offset: number): string[] {
+    const lineStart = (from: number) => text.lastIndexOf('\n', from - 1) + 1;
+    let start = lineStart(offset);
+    while (start > 0 && text.charAt(start) === ':') {
+        start = lineStart(start - 1);
+    }
+
+    // Scan the statement: up to a `;`, or the end of its last `:` continuation line.
+    let open: string[] = [];
+    let openAtCursor = 0;
+    let inString = false;
+    let end = start;
+    for (; end < text.length; end++) {
+        if (end === offset) {
+            openAtCursor = inString ? 0 : open.length;
+        }
+        const char = text.charAt(end);
+        if (char === '\n') {
+            if (text.charAt(end + 1) !== ':') {
+                break;
+            }
+        } else if (char === '"') {
+            inString = !inString;
+        } else if (inString) {
+            continue;
+        } else if (char === '(') {
+            open.push(')');
+        } else if (char === '[') {
+            open.push(']');
+        } else if (char === ')' || char === ']') {
+            open.pop();
+        } else if (char === ';') {
+            if (end >= offset) {
+                break;
+            }
+            open = [];
+            start = end + 1;
+        }
+    }
+    if (end === offset) {
+        openAtCursor = inString ? 0 : open.length;
+    }
+    if (/^\s*rem\b/i.test(text.slice(start, end))) {
+        return [];
+    }
+
+    const closing = (inString ? '"' : '') + open.reverse().join('');
+    const before = text.slice(0, offset);
+    const complete = (rest: string): string => {
+        const previous = /[,([](?=\s*$)/.exec(text.slice(start, offset))?.[0];
+        const next = /^\s*([,)\]])/.exec(rest)?.[1];
+        const missing = openAtCursor > 0 && next && previous && (previous === ',' || next === ',');
+        return before + (missing ? MISSING_ARGUMENT : '') + rest;
+    };
+    const candidates = [complete(text.slice(offset, end).trimEnd() + closing + text.slice(end))];
+    if (closing) {
+        // `if foo(1, | then`: what follows the cursor is not part of the call.
+        candidates.push(complete(closing + text.slice(offset)));
+    }
+    return candidates.filter(candidate => candidate !== text);
 }
