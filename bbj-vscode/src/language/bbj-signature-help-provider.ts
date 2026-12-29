@@ -49,8 +49,22 @@ export class BBjSignatureHelpProvider implements SignatureHelpProvider {
 
     protected signatureAt(document: LangiumDocument, offset: number): SignatureHelp | undefined {
         const rootNode = document.parseResult.value.$cstNode;
-        const leaf = rootNode && CstUtils.findLeafNodeAtOffset(rootNode, offset);
-        return leaf && this.getSignatureFromElement(leaf.astNode, offset);
+        if (!rootNode) {
+            return undefined;
+        }
+        const leaf = CstUtils.findLeafNodeAtOffset(rootNode, offset);
+        if (leaf && !leaf.hidden) {
+            return this.getSignatureFromElement(leaf.astNode, offset);
+        }
+        // On a space, as in `foo(1,| 2)`: the code before it tells which call the cursor is in.
+        const before = document.textDocument.getText().slice(0, offset).trimEnd().length;
+        const previous = before > 0 ? CstUtils.findLeafNodeAtOffset(rootNode, before - 1) : undefined;
+        let element: AstNode | undefined = previous?.astNode;
+        // Not a call that already ended before the cursor.
+        while (element && (element.$cstNode?.end ?? 0) <= offset) {
+            element = element.$container;
+        }
+        return element && this.getSignatureFromElement(element, offset);
     }
 
     /**

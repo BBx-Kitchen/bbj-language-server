@@ -106,6 +106,31 @@ n = 5
         });
     }
 
+    describe('the cursor on a space in a complete call', () => {
+        for (const [line, label, parameter] of [
+            ['c!.foo("a",| 1)', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a", | 1)', 'foo(BBjString a$, BBjNumber b)', 1],
+            ['c!.foo("a"| , 1)', 'foo(BBjString a$, BBjNumber b)', 0],
+            ['c!.foo(| "a", 1)', 'foo(BBjString a$, BBjNumber b)', 0],
+            ['c!.foo(| )', 'foo()', 0],
+            ['z! = new Cust("a",| 1)', 'Cust(BBjString id$, BBjNumber n)', 1],
+            ['c!.foo("a"| + new Cust(5).foo(), 1)', 'foo(BBjString a$, BBjNumber b)', 0],
+            ['z! = new Cust(len("b")| , 1)', 'Cust(BBjString id$, BBjNumber n)', 0]
+        ] as const) {
+            test(`${JSON.stringify(line)} marks ${label}, parameter ${parameter}`, async () => {
+                const help = await signatureHelp(line);
+                expect(help!.signatures[help!.activeSignature!].label).toBe(label);
+                expect(help!.activeParameter).toBe(parameter);
+            });
+        }
+
+        test('there is no signature help on a space outside the call', async () => {
+            for (const line of ['c!.foo("a")| ', 'n =| len("a")', 'c!.foo("a") |; n = 2', 'print n| ']) {
+                expect(await signatureHelp(line), line).toBeUndefined();
+            }
+        });
+    });
+
     describe('a call that is not complete yet', () => {
         for (const [line, label, parameter] of [
             ['c!.foo(|', 'foo()', 0],
