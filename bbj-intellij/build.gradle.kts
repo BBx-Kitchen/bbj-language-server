@@ -19,9 +19,12 @@ java {
     }
 }
 
-// The LSP4IJ the plugin compiles, tests and runs against (dependency and runIdeLocal below). The
-// debugger refuses an older one at run time: BbjDebugAdapterDescriptor.MIN_LSP4IJ_VERSION.
-val lsp4ijVersion = "0.30.1"
+// The LSP4IJ the plugin compiles, tests and runs against (dependency and runIdeLocal below).
+val lsp4ijVersion = "0.31.2"
+// The oldest LSP4IJ the debugger accepts at run time; the same value as
+// BbjDebugAdapterDescriptor.MIN_LSP4IJ_VERSION. Older than the one above, so that a plugin update
+// does not force an LSP4IJ update. Before raising lsp4ijVersion, also run the tests against this one.
+val minLsp4ijVersion = "0.30.1"
 
 repositories {
     mavenCentral()
@@ -86,7 +89,7 @@ intellijPlatform {
               <li>Breakpoints, stepping, frames and variables (arrays, templates, objects), watches and expressions, program output</li>
               <li>DWC and BUI apps: the browser opens with a debug token once the breakpoints are set</li>
               <li>Needs BBj 27.00 or later, installed with the installer feature BBj Language/Debug Servers (under Development Environment, not ticked by default), and the debug server switched on in BBj.properties: com.basis.debugServer.addr=127.0.0.1\:4711\:true</li>
-              <li>Requires IntelliJ IDEA 2025.3 or later and LSP4IJ $lsp4ijVersion or later</li>
+              <li>Requires IntelliJ IDEA 2025.3 or later and LSP4IJ $minLsp4ijVersion or later</li>
             </ul>
             <h3>Formatting and Denumber for BBj files</h3>
             <ul>

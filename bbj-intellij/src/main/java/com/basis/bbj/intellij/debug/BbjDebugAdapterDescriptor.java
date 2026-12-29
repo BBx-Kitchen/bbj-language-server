@@ -52,7 +52,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     private static final int CONNECT_CHECK_MILLIS = 2000;
 
-    /** The LSP4IJ this package is built and checked against (build.gradle.kts, lsp4ijVersion). */
+    /** The oldest LSP4IJ this package works with (build.gradle.kts, minLsp4ijVersion). */
     static final String MIN_LSP4IJ_VERSION = "0.30.1";
 
     static final String GENERIC_CONFIGURATION_MESSAGE = "BBj programs are debugged with a BBj Debug run "
@@ -75,7 +75,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     /**
      * Fails with the message from {@link #prepare()} if a launch is not possible. LSP4IJ
-     * ({@code DAPCommandLineState.startProcess}, 0.30.1) calls {@link #getServerReadyConfig}
+     * ({@code DAPCommandLineState.startProcess}, 0.30.1 and 0.31.2) calls {@link #getServerReadyConfig}
      * first and this method second, so the checks usually ran already.
      */
     @Override
@@ -109,7 +109,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
         // (IntelliJ 2025.3.6.3) posts the start with Application.invokeLater; it calls
         // AsyncProgramRunner.execute -> DAPDebugRunner.execute -> doExecute ->
         // XDebuggerManager.startSession -> XDebugProcessStarter.start -> DAPCommandLineState
-        // .startProcess -> getServerReadyConfig -> here (LSP4IJ 0.30.1), all synchronous. The
+        // .startProcess -> getServerReadyConfig -> here (LSP4IJ 0.30.1, 0.31.2), all synchronous. The
         // checks read files and wait up to CONNECT_CHECK_MILLIS for a socket, so they run under a
         // modal, cancellable progress there.
         if (ApplicationManager.getApplication().isDispatchThread()) {
@@ -251,7 +251,7 @@ public class BbjDebugAdapterDescriptor extends DebugAdapterDescriptor {
 
     /**
      * {@code verbose} becomes {@code messages}. At {@code verbose} LSP4IJ's TracingMessageConsumer
-     * (0.30.1) prints every message with "Params: ..." in the Debug console, which would show the
+     * (0.30.1, 0.31.2) prints every message with "Params: ..." in the Debug console, which would show the
      * {@code launch} request's {@code secret} and {@code debugToken}; at {@code messages} it prints
      * only the method names.
      */

@@ -24,14 +24,14 @@ import java.util.concurrent.CompletableFuture;
  * <b>DWC and BUI:</b> the browser starts the program, not the DAP server: once the server waits for
  * it, this client opens the app's URL with {@code ?bbjdebug=<token>}, and BBjServices attaches the
  * browser session that brings the token. "Once the server waits" is when
- * {@link DAPClient#connectToServer} completes: LSP4IJ (0.30.1) completes it when both the
+ * {@link DAPClient#connectToServer} completes: LSP4IJ (0.30.1, 0.31.2) completes it when both the
  * {@code launch} and the {@code configurationDone} responses are in, so the breakpoints are set. If
  * either fails, the future fails and no browser opens. The VS Code extension opens the browser at
  * the same point (the {@code configurationDone} response).
  * <p>
  * <b>A session that does not start</b> (e.g. a refused launch): LSP4IJ prints the server's error
  * response in the console itself. When the {@code connectToServer} future fails, LSP4IJ
- * ({@code DAPDebugProcess$1.run}, 0.30.1) also prints the failure's message; IntelliJ 2025.3's
+ * ({@code DAPDebugProcess$1.run}, 0.30.1, 0.31.2) also prints the failure's message; IntelliJ 2025.3's
  * {@code ProgressIndicatorUtils.awaitWithCheckCanceled} rethrows the whole ExecutionException
  * wrapped in a RuntimeException, so that line always starts with Java class names
  * ({@code java.util.concurrent.ExecutionException: ...}; seen 2026-11-27 and again 2026-11-30 with a
@@ -44,7 +44,8 @@ import java.util.concurrent.CompletableFuture;
  * {@code XDebugSessionImpl.isPauseActionSupported} reads a flag that starts false). LSP4IJ 0.30.1
  * implements {@code DAPDebugProcess.startPausing()} (sends DAP {@code pause}) but never sets the
  * flag, so without this client no BBj session could be paused (seen 2026-11-30: no Pause while
- * an endless loop ran). The BBj DAP server answers {@code pause}, so this client switches it on
+ * an endless loop ran). Later versions (seen in 0.31.2) set it themselves; this stays while
+ * {@link BbjDebugAdapterDescriptor#MIN_LSP4IJ_VERSION} is 0.30.1. The BBj DAP server answers {@code pause}, so this client switches it on
  * once the session has started.
  */
 public class BbjDapClient extends DAPClient {

@@ -35,10 +35,17 @@ class BbjDebugAdapterDescriptorTest {
     @Test
     void theInstalledLsp4ijVersionIsReadFromItsOwnJar() {
         // LSP4IJ is on the test classpath as its jar, as in the IDE.
-        assertEquals("0.30.1", BbjDebugAdapterDescriptor.lsp4ijVersion());
+        assertEquals("0.31.2", BbjDebugAdapterDescriptor.lsp4ijVersion());
         assertEquals("1.2.3", BbjDebugAdapterDescriptor.versionFromPluginXml(
             "<idea-plugin><id>x</id><version> 1.2.3 </version></idea-plugin>"));
         assertEquals(null, BbjDebugAdapterDescriptor.versionFromPluginXml("<idea-plugin/>"));
+    }
+
+    @Test
+    void theOldestSupportedLsp4ijIsTheOneTheChangeNotesName() throws Exception {
+        String script = java.nio.file.Files.readString(java.nio.file.Path.of("build.gradle.kts"));
+        assertTrue(script.contains("val minLsp4ijVersion = \"" + BbjDebugAdapterDescriptor.MIN_LSP4IJ_VERSION + "\""),
+            "minLsp4ijVersion in build.gradle.kts and MIN_LSP4IJ_VERSION must be the same");
     }
 
     @Test
