@@ -18,6 +18,7 @@ import { BBjCodeActionProvider } from './bbj-code-action-provider.js';
 import { BBjCommentProvider } from './bbj-comment-provider.js';
 import { BBjDocumentationProvider } from './bbj-doc-comment.js';
 import { BBjServiceRegistry } from './bbj-service-registry.js';
+import { BBjCompletionParser } from './bbj-completion-parser.js';
 import { BBjCompletionProvider } from './bbj-completion-provider.js';
 import { BBjDefinitionProvider } from './bbj-definition-provider.js';
 import { BBjDocumentBuilder } from './bbj-document-builder.js';
@@ -189,7 +190,7 @@ function createBBjParser(services: LangiumServices): LangiumParser {
 function createBBjCompletionParser(services: LangiumServices): LangiumCompletionParser {
     const grammar = services.Grammar;
     const lexer = services.parser.Lexer;
-    const parser = new LangiumCompletionParser(services);
+    const parser = new BBjCompletionParser(services);
     createParser(grammar, parser, lexer.definition);
     overrideAmbiguityLogging(parser);
     parser.finalize();

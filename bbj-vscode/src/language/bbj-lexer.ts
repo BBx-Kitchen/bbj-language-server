@@ -1,10 +1,31 @@
-import { DefaultLexer, LexerResult } from "langium";
+import { DEFAULT_TOKENIZE_OPTIONS, DefaultLexer, LexerResult, TokenizeOptions } from "langium";
+
+/** A comma with nothing after it but spaces and the start of a `:` continuation line. */
+const ENDS_ON_COMMA = /,(?:[ \t]|\r?\n:)*$/;
 
 export class BbjLexer extends DefaultLexer {
 
-    override tokenize(text: string): LexerResult {
-        text = this.prepareLineSplitter(text);
-        return super.tokenize(text);
+    override tokenize(text: string, options: TokenizeOptions = DEFAULT_TOKENIZE_OPTIONS): LexerResult {
+        const result = super.tokenize(this.prepareLineSplitter(text), options);
+        if (options.mode === 'partial' && ENDS_ON_COMMA.test(text)) {
+            this.separatorInsteadOfTrailingComma(result);
+        }
+        return result;
+    }
+
+    /**
+     * A partial text is the code up to the cursor of a completion request, so its end is not the
+     * end of a line: the comma in `max(1, |` separates two arguments. The line break added by
+     * {@link prepareLineSplitter} makes it an ENDLINE_PRINT_COMMA, the comma that ends a PRINT or
+     * INPUT item list, which no argument list accepts, and completion then found nothing.
+     */
+    protected separatorInsteadOfTrailingComma(result: LexerResult): void {
+        const last = result.tokens.at(-1);
+        const separator = this.tokenTypes[','];
+        if (separator?.tokenTypeIdx !== undefined && last?.tokenType.name === 'ENDLINE_PRINT_COMMA') {
+            last.tokenType = separator;
+            last.tokenTypeIdx = separator.tokenTypeIdx;
+        }
     }
 
     protected prepareLineSplitter(text: string): string {
