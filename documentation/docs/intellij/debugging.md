@@ -12,7 +12,7 @@ supported yet are described in the [VS Code debugging guide](../vscode/debugging
 
 ## Requirements
 
-- IntelliJ IDEA 2025.3 or later, with LSP4IJ 0.30.1 or later and the BBj plugin 0.19.3 or later (preview channel: add the repository https://plugins.jetbrains.com/plugins/preview/list in **Settings > Plugins > Manage Plugin Repositories**).
+- IntelliJ IDEA 2025.3 or later, with LSP4IJ 0.30.1 or later (0.31.2 or later recommended: it fixes IDE freezes when breakpoints are added) and the BBj plugin 0.19.3 or later (preview channel: add the repository https://plugins.jetbrains.com/plugins/preview/list in **Settings > Plugins > Manage Plugin Repositories**).
 - BBj 27.00 or later, installed with the installer feature **BBj Language/Debug Servers** (it puts the debug server in `<BBj home>/.lib/bbjds`). The feature is under **Development Environment** and is not ticked by default: tick it.
 - BBj home set in **Settings > Languages & Frameworks > BBj**.
 - BBjServices running on the same machine, as your user, with the debug server switched on: `com.basis.debugServer.addr=127.0.0.1\:4711\:true` in `<BBj home>/cfg/BBj.properties` (`host:port:enabled`, like the language server's; the installer writes it). The plugin reads the address from that file, so there is no port to set in IntelliJ. At each start BBjServices writes a new secret to `<BBj home>/cfg/dap-server.secret`, readable only by that user, and starts programs only for a debugger that sends it. The plugin reads the file at every launch.
