@@ -1266,13 +1266,16 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
             // documents. This enables transitive dependency loading: if A.bbj uses
             // B.bbj (loaded from PREFIX), and B.bbj uses C.bbj, then C.bbj also
             // gets loaded. The depth guard above prevents infinite recursion.
-            const bbjImports = new Set<string>();
+            // Keyed by directory and path: the same path can name different files when two
+            // loose files in different directories use it.
+            const bbjImports = new Map<string, { importPath: string, looseDirectory: string | undefined }>();
             for (const document of documents) {
                 await interruptAndCheck(cancelToken);
+                const looseDirectory = bbjWsManager.looseWorkingDirectory(document.uri, this.textDocuments)?.fsPath;
                 AstUtils.streamAllContents(document.parseResult.value).filter(isUse).forEach((use: Use) => {
                     if (use.bbjFilePath) {
                         const cleanPath = use.bbjFilePath.match(BBjPathPattern)![1];
-                        bbjImports.add(cleanPath);
+                        bbjImports.set(`${looseDirectory ?? ''}\n${cleanPath}`, { importPath: cleanPath, looseDirectory });
                     }
                 })
             }
@@ -1282,18 +1285,21 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
             const fsProvider = this.fileSystemProvider;
 
             const addedDocuments: URI[] = []
-            for (const importPath of bbjImports) {
+            for (const { importPath, looseDirectory } of bbjImports.values()) {
                 let docFileData;
                 // Only candidates that lie inside the PREFIX root they were resolved
                 // against are ever opened (issue #526) -- a `..` escape or an absolute path
                 // outside every root is skipped without a read, and resolution continues
                 // with the next prefix exactly as a not-found candidate would.
-                // The working-directory candidate is not loaded here: workspace files are
-                // already indexed by the workspace traversal.
-                const candidates = containedPrefixCandidates(prefixes, importPath);
-                if (candidates.length < prefixes.length) {
-                    logger.debug(`Skipped ${prefixes.length - candidates.length} PREFIX candidate(s) outside their root for USE path: ${importPath}`);
+                // Workspace files are already indexed by the workspace traversal. A file under no
+                // workspace folder has no traversal, so its own directory, which is its working
+                // directory, is searched here, before PREFIX as BBj does (#751).
+                const looseCandidates = looseDirectory ? containedPrefixCandidates([looseDirectory], importPath) : [];
+                const prefixCandidates = containedPrefixCandidates(prefixes, importPath);
+                if (prefixCandidates.length < prefixes.length) {
+                    logger.debug(`Skipped ${prefixes.length - prefixCandidates.length} PREFIX candidate(s) outside their root for USE path: ${importPath}`);
                 }
+                const candidates = [...looseCandidates, ...prefixCandidates];
                 for (const candidate of candidates) {
                     const prefixedPath = URI.file(candidate);
                     try {
@@ -1321,6 +1327,9 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
                     }
                     const document = documentFactory.fromString(docFileData.text, docFileData.uri);
                     if (!langiumDocuments.hasDocument(document.uri)) {
+                        if (looseCandidates.includes(docFileData.uri.fsPath)) {
+                            bbjWsManager.registerLooseUseTarget(document.uri);
+                        }
                         langiumDocuments.addDocument(document);
                         addedDocuments.push(document.uri);
                     }

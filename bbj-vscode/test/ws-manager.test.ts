@@ -4,6 +4,8 @@ import { WorkspaceFolder } from 'vscode-languageserver';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createBBjTestServices } from './bbj-test-module.js';
 import { BBjWorkspaceManager } from '../src/language/bbj-ws-manager.js';
+import type { ResolvedConfigPath } from '../src/language/config-path-resolver.js';
+import { createConfigWatcher } from '../src/language/config-watcher.js';
 import { logger } from '../src/language/logger.js';
 
 /**
@@ -119,5 +121,80 @@ describe('a workspace setup failure is surfaced, not silently swallowed (P61-D2-
         await wsManager.initializeWorkspace(folders);
 
         expect(errorSpy).toHaveBeenCalled();
+    });
+});
+
+describe('config.bbx is read with and without a workspace folder (#751)', () => {
+    const CONFIG = URI.file('/cfg/config.bbx').fsPath;
+    const CONTENTS = 'PREFIX "/libs/a/" "/libs/b/"\n';
+
+    /** Opens a workspace; `config` null means the resolved file cannot be read. */
+    async function open(options: { config: string | null, folders?: string[], files?: Record<string, string>, configPath?: string | null }) {
+        const files = new Map(Object.entries(options.files ?? {}).map(([file, text]) => [URI.file(file).fsPath, text]));
+        if (options.config !== null) {
+            files.set(CONFIG, options.config);
+        }
+        const { shared } = createBBjTestServices({ fileSystemProvider: () => new InMemoryFileSystemProvider(files) });
+        const wsManager = shared.workspace.WorkspaceManager as BBjWorkspaceManager;
+        const resolved: ResolvedConfigPath = {
+            path: options.configPath === undefined ? CONFIG : options.configPath,
+            source: 'setting', exists: options.config !== null, problem: null
+        };
+        vi.spyOn(wsManager, 'getResolvedConfigPath').mockReturnValue(resolved);
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => { });
+        vi.spyOn(logger, 'warn').mockImplementation(() => { });
+        await wsManager.initializeWorkspace((options.folders ?? []).map(folder => ({ uri: URI.file(folder).toString(), name: folder })));
+        expect(errorSpy).not.toHaveBeenCalled();
+        return { wsManager, resolved };
+    }
+
+    /** Makes the call main.ts makes after the first build; returns the restart requests. */
+    function restartRequests({ wsManager, resolved }: Awaited<ReturnType<typeof open>>, onDisk: string | null) {
+        const notify = vi.fn();
+        const watcher = createConfigWatcher({
+            watchDirectory: () => ({ close: () => { } }),
+            notify,
+            readFile: () => onDisk,
+            logWarn: vi.fn(),
+            logInfo: vi.fn(),
+        });
+        watcher.start(resolved, wsManager.getConsumedConfigSnapshot());
+        watcher.dispose();
+        return notify.mock.calls.map(([params]) => params);
+    }
+
+    const usablePrefixes = (wsManager: BBjWorkspaceManager) => wsManager.getSettings()?.prefixes.filter(prefix => prefix !== '');
+
+    test.each([
+        ['no folder', []],
+        ['a folder', ['/project']],
+    ])('%s: an unchanged file asks for no restart, a changed PREFIX asks for one', async (_name, folders) => {
+        const opened = await open({ config: CONTENTS, folders });
+        expect(restartRequests(opened, CONTENTS)).toEqual([]);
+        expect(restartRequests(opened, 'PREFIX "/libs/c/"\n')).toEqual([{ path: CONFIG, reason: 'prefix-changed' }]);
+    });
+
+    test('no folder: the PREFIX directories from config.bbx are used', async () => {
+        const { wsManager } = await open({ config: CONTENTS });
+        expect(wsManager.getSettings()?.prefixes).toEqual(['/libs/a/', '/libs/b/']);
+    });
+
+    test.each([
+        ['config.bbx is missing', { config: null }, null],
+        ['config.bbx has no PREFIX line', { config: 'SETOPTS 00\n' }, 'SETOPTS 00\n'],
+        ['no config path is known', { config: null, configPath: null }, null],
+    ])('no folder, %s: startup succeeds without PREFIX and asks for no restart', async (_name, options, onDisk) => {
+        const opened = await open(options);
+        expect(usablePrefixes(opened.wsManager)).toEqual([]);
+        expect(restartRequests(opened, onDisk)).toEqual([]);
+    });
+
+    test('folders: a PREFIX in project.properties wins, a folder without one uses config.bbx', async () => {
+        const { wsManager } = await open({
+            config: CONTENTS,
+            folders: ['/own', '/plain'],
+            files: { '/own/project.properties': 'PREFIX="/own-libs/"\n', '/plain/project.properties': 'classpath=/x.jar\n' },
+        });
+        expect(wsManager.getSettings()?.prefixes).toEqual(['/own-libs/', '/libs/a/', '/libs/b/']);
     });
 });

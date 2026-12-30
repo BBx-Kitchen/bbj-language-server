@@ -73,19 +73,19 @@ export interface RunCallResolutionContext {
 
 /**
  * `parseSettings` yields a single empty-string prefix when none is configured; drop those so
- * they neither gate the check nor resolve against the process working directory.
+ * they do not resolve against the process working directory.
  */
 function nonEmptyPrefixes(context: RunCallResolutionContext): string[] {
     return (context.workspaceManager.getSettings()?.prefixes ?? []).filter(prefix => prefix.length > 0);
 }
 
 /**
- * Without any project context there is nothing authoritative to resolve a bare filename
- * against, so callers skip rather than guess for a stand-alone file with no workspace folder
- * and no PREFIX.
+ * Without a workspace folder the working directory a program runs in is unknown, so callers
+ * skip rather than guess for a stand-alone file. A PREFIX does not count: without a folder it
+ * comes from the global config.bbx and says nothing about the project (#751).
  */
 export function hasRunCallProjectContext(context: RunCallResolutionContext): boolean {
-    return context.workspaceManager.getWorkspaceFolderUris().length > 0 || nonEmptyPrefixes(context).length > 0;
+    return context.workspaceManager.getWorkspaceFolderUris().length > 0;
 }
 
 // One ASCII letter, a colon, then a slash or backslash: `C:/progs/x.bbj` or `C:\progs\x.bbj`.

@@ -58,6 +58,11 @@ class SpyFileSystemProvider implements FileSystemProvider {
     readDirectorySync(): FileSystemNode[] { return []; }
 }
 
+/** Opens `root` as the workspace folder: the test harness does not record folders itself. */
+function setWorkspaceFolder(wsManager: BBjWorkspaceManager, root: string): void {
+    (wsManager as unknown as { folders: { uri: string; name: string }[] }).folders = [{ uri: URI.file(root).toString(), name: root }];
+}
+
 describe('the document builder reads only contained PREFIX candidates (issue #526)', () => {
     const spyFs = new SpyFileSystemProvider();
     const services = createBBjTestServices({ fileSystemProvider: () => spyFs });
@@ -67,6 +72,7 @@ describe('the document builder reads only contained PREFIX candidates (issue #52
         const wsManager = services.shared.workspace.WorkspaceManager as BBjWorkspaceManager;
         (wsManager as unknown as { settings: { prefixes: string[]; classpath: string[] } }).settings =
             { prefixes: [LIB_DIR], classpath: [] };
+        setWorkspaceFolder(wsManager, '/virtual/project');
     });
 
     test('a relative escape, an absolute-outside path and a transitive escape are never opened; in-root imports still load', async () => {
@@ -109,6 +115,7 @@ describe('the document builder never reads through an empty PREFIX entry (issue 
         const wsManager = services.shared.workspace.WorkspaceManager as BBjWorkspaceManager;
         (wsManager as unknown as { settings: { prefixes: string[]; classpath: string[] } }).settings =
             { prefixes: [''], classpath: [] };
+        setWorkspaceFolder(wsManager, '/virtual/other-project');
     });
 
     test('a relative USE path triggers no readFile call when the only configured prefix is empty', async () => {
@@ -125,6 +132,27 @@ describe('the document builder never reads through an empty PREFIX entry (issue 
         );
 
         expect(spyFs.readFileTargets).toEqual([]);
+    });
+});
+
+describe('a file under no workspace folder reads only its own directory and PREFIX (issues #526, #751)', () => {
+    test('a relative escape, an absolute-outside path and a transitive escape are never opened', async () => {
+        const spyFs = new SpyFileSystemProvider();
+        const services = createBBjTestServices({ fileSystemProvider: () => spyFs });
+        const wsManager = services.shared.workspace.WorkspaceManager as BBjWorkspaceManager;
+        await wsManager.initializeWorkspace([]);
+        (wsManager as unknown as { settings: { prefixes: string[]; classpath: string[] } }).settings =
+            { prefixes: [LIB_DIR], classpath: [] };
+        await parseHelper<Model>(services.BBj)(
+            [
+                'use ::Used.bbj::UsedClass',
+                'use ::../secret/Outside.bbj::Outside',
+                'use ::/virtual/secret/Other.bbj::Other',
+            ].join('\n'),
+            { documentUri: 'file:///virtual/loose/main.bbj', validation: false }
+        );
+        const opened = new Set(spyFs.readFileTargets.filter(p => p.startsWith('/virtual')));
+        expect(opened).toEqual(new Set([URI.file('/virtual/loose/Used.bbj').fsPath, usedUri.fsPath]));
     });
 });
 
