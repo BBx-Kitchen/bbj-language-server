@@ -25,6 +25,7 @@ import { setSuppressCascading, setMaxErrors, setCompilerTrigger } from "./bbj-do
 import { setParameterHintMode } from "./bbj-inlay-hint-provider.js";
 import { resolveConfigPath, extractConsumedConfigContent, consumedConfigSnapshot, type ResolvedConfigPath } from "./config-path-resolver.js";
 import { isPathInside } from "./path-containment.js";
+import { programWorkingDirectory } from "./program-path-resolution.js";
 
 export class BBjWorkspaceManager extends DefaultWorkspaceManager {
 
@@ -54,6 +55,8 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
      * Code pushes its full `bbj.compiler` settings object.
      */
     private compilerConfig: Record<string, unknown> = {};
+    /** Files outside PREFIX and every workspace folder, loaded only because a USE names them (#751). */
+    private readonly looseUseTargets = new Set<string>();
 
     constructor(services: LangiumSharedServices) {
         super(services);
@@ -157,28 +160,31 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
 
     override async initializeWorkspace(folders: WorkspaceFolder[], cancelToken?: CancellationToken | undefined): Promise<void> {
         try {
-            if (folders.length > 0) {
-                let prefixfromconfig;
+            let prefixfromconfig: string | undefined;
 
-                // Resolve the config file location through the single shared resolver — the only
-                // place in the repository that derives a config path from a configured
-                // setting or a BBj home fallback.
-                const resolvedConfig = this.getResolvedConfigPath();
-                if (resolvedConfig.path) {
-                    try {
-                        const configContents = await this.fileSystemProvider.readFile(safeUri(resolvedConfig.path));
-                        prefixfromconfig = extractConsumedConfigContent(configContents);
-                        this.consumedConfigSnapshotValue = consumedConfigSnapshot(configContents);
-                        logger.info(`Loaded config file from resolved path: ${resolvedConfig.path}`);
-                    } catch (e) {
-                        this.consumedConfigSnapshotValue = consumedConfigSnapshot(null);
-                        logger.warn(`Failed to load config file from resolved path ${resolvedConfig.path}${resolvedConfig.problem ? ` (${resolvedConfig.problem})` : ''}: ${e}`);
-                    }
-                } else {
+            // Read config.bbx even when no folder is open: the config watcher compares the file
+            // with the snapshot taken here, so skipping the read makes it report a change on
+            // every start, and the client restarts the server endlessly (#751).
+            // Resolve the config file location through the single shared resolver — the only
+            // place in the repository that derives a config path from a configured
+            // setting or a BBj home fallback.
+            const resolvedConfig = this.getResolvedConfigPath();
+            if (resolvedConfig.path) {
+                try {
+                    const configContents = await this.fileSystemProvider.readFile(safeUri(resolvedConfig.path));
+                    prefixfromconfig = extractConsumedConfigContent(configContents);
+                    this.consumedConfigSnapshotValue = consumedConfigSnapshot(configContents);
+                    logger.info(`Loaded config file from resolved path: ${resolvedConfig.path}`);
+                } catch (e) {
                     this.consumedConfigSnapshotValue = consumedConfigSnapshot(null);
-                    logger.warn(`No config path resolved (source: ${resolvedConfig.source}). No prefixes loaded.`);
+                    logger.warn(`Failed to load config file from resolved path ${resolvedConfig.path}${resolvedConfig.problem ? ` (${resolvedConfig.problem})` : ''}: ${e}`);
                 }
+            } else {
+                this.consumedConfigSnapshotValue = consumedConfigSnapshot(null);
+                logger.warn(`No config path resolved (source: ${resolvedConfig.source}). No prefixes loaded.`);
+            }
 
+            if (folders.length > 0) {
                 // Read project.properties from EVERY workspace folder — not just folders[0] —
                 // and merge their prefixes/classpath. Previously only the first folder's
                 // project.properties ever contributed a PREFIX/classpath entry, silently
@@ -198,7 +204,7 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
                 }
                 this.settings = { prefixes: mergedPrefixes, classpath: mergedClasspath };
             } else {
-                this.settings = parseSettings("", undefined);
+                this.settings = parseSettings("", prefixfromconfig);
             }
 
             // initialize javadoc look-up before loading classes.
@@ -292,7 +298,36 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
         return this.bbjdir;
     }
 
+    /**
+     * Records a file that was loaded from the directory of a loose file because a USE names it.
+     * It counts as an external document from then on, exactly like a USE target in PREFIX.
+     */
+    public registerLooseUseTarget(documentUri: URI): void {
+        this.looseUseTargets.add(documentUri.toString());
+    }
+
+    /**
+     * The directory whose files `documentUri` can USE although no workspace traversal indexed
+     * them: its own, when the document lies under no workspace folder. Undefined for documents
+     * inside a folder, and for PREFIX library files that are not open.
+     */
+    public looseWorkingDirectory(documentUri: URI, textDocuments: TextDocumentProvider | undefined): URI | undefined {
+        if (documentUri.scheme !== 'file') {
+            return undefined;
+        }
+        if (this.getWorkspaceFolderUris().some(root => root.scheme === 'file' && isPathInside(root.fsPath, documentUri.fsPath))) {
+            return undefined;
+        }
+        if (this.isClosedLibraryDocument(documentUri, textDocuments) && !this.looseUseTargets.has(documentUri.toString())) {
+            return undefined;
+        }
+        return programWorkingDirectory(documentUri, []);
+    }
+
     public isExternalDocument(documentUri: URI): boolean {
+        if (this.looseUseTargets.has(documentUri.toString())) {
+            return true;
+        }
         if (this.settings?.prefixes) {
             for (const prefix of this.settings?.prefixes) {
                 // TODO check that document is part of the workspace folders
@@ -308,8 +343,8 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
     }
 
     /**
-     * Whether `documentUri` is a PREFIX library file that is not open in an editor. Such a
-     * document is loaded only so USE statements can resolve: it is not validated or compiled and
+     * Whether `documentUri` is a library file (in PREFIX, or a loose USE target) that is not open
+     * in an editor. Such a document is loaded only so USE statements can resolve: it is not validated or compiled and
      * is linked by member signature only. Every document that is open gets full language support
      * wherever it lives on disk, so a PREFIX file stops being a closed library document the
      * moment the client opens it. `textDocuments` is the caller's own text-document store, so
