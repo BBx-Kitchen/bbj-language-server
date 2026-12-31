@@ -289,8 +289,10 @@ export class BBjTokenBuilder extends DefaultTokenBuilder {
             const token: TokenType = {
                 name: terminal.name,
                 // excluded right after a GOTO/GOSUB branch target (BRANCH_TARGET_EXCLUSION below)
-                PATTERN: this.regexPatternFunction(new RegExp(`${BRANCH_TARGET_EXCLUSION}(\\?|PRINT|WRITE)\\s*(?=(;|\\r?\\n))`, 'i')),
-                LINE_BREAKS: true
+                // The spaces it takes must not include line breaks: `\s*` took the `\r` of a CRLF
+                // and left the `\n`, which the lexer then counted as a second line.
+                PATTERN: this.regexPatternFunction(new RegExp(`${BRANCH_TARGET_EXCLUSION}(\\?|PRINT|WRITE)[^\\S\\r\\n]*(?=(;|\\r?\\n))`, 'i')),
+                LINE_BREAKS: false
             };
             return token;
         } else if (terminal.name === 'TABLE_DATA') {
