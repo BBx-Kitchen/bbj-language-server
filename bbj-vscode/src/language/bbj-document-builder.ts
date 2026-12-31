@@ -1004,7 +1004,7 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
                                 // unreadable file, or bytes that decode to different text) --
                                 // merge exactly as before this phase, never hiding a real error
                                 // behind a check of different text.
-                                : mergeDiagnostics(base, cplDiags);
+                                : mergeDiagnostics(base, cplDiags, textLineLookup(baseline.validatedText ?? checkedText));
                 }
 
                 // A single publish covering whichever branch above ran -- see

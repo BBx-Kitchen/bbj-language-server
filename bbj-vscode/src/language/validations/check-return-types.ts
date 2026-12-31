@@ -8,6 +8,7 @@ import { AstNode, AstUtils, DiagnosticInfo, ValidationAcceptor } from 'langium';
 import { TypeInferer } from '../bbj-type-inferer.js';
 import { isTypeResolutionWarningsEnabled } from '../bbj-validator.js';
 import { getClass } from '../bbj-nodedescription-provider.js';
+import { joinContinuationLines } from '../continuation-lines.js';
 import { Class, Expression, FieldDecl, isBbjClass, isClass, isJavaClass, isMethodReturnStatement, isNumberLiteral, isStringLiteral, MethodDecl, QualifiedClass } from '../generated/ast.js';
 import { classFqn, bbjSupertypesReach } from './class-types.js';
 
@@ -237,7 +238,7 @@ function literalTypeMismatch(type: QualifiedClass | undefined, value: Expression
 
 /** Simple (unqualified) name of a declared type, taken from its source text. */
 function simpleTypeName(type: QualifiedClass): string | undefined {
-    const text = type.$cstNode?.text?.trim();
+    const text = joinContinuationLines(type.$cstNode?.text ?? '').trim();
     if (!text) {
         return undefined;
     }

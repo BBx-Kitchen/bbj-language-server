@@ -1,6 +1,7 @@
 import { AstUtils, isAstNode, ValidationAcceptor, ValidationChecks, ValidationRegistry } from 'langium';
 import type { BBjServices } from '../bbj-module.js';
 import { TypeInferer } from '../bbj-type-inferer.js';
+import { joinContinuationLines } from '../continuation-lines.js';
 import {
     Assignment,
     BBjAstType,
@@ -83,7 +84,7 @@ function isReassignedToADifferentConstructedClass(assignment: Assignment): boole
         return false;
     }
     const name = assignment.variable.symbol?.$refText?.toLowerCase();
-    const ownClass = assignment.value.klass.$cstNode?.text?.trim().toLowerCase();
+    const ownClass = joinContinuationLines(assignment.value.klass.$cstNode?.text ?? '').trim().toLowerCase();
     if (!name || !ownClass) {
         return false;
     }
@@ -95,7 +96,7 @@ function isReassignedToADifferentConstructedClass(assignment: Assignment): boole
         if (node.variable.symbol?.$refText?.toLowerCase() !== name) {
             continue;
         }
-        const otherClass = node.value.klass.$cstNode?.text?.trim().toLowerCase();
+        const otherClass = joinContinuationLines(node.value.klass.$cstNode?.text ?? '').trim().toLowerCase();
         if (otherClass && otherClass !== ownClass) {
             return true;
         }

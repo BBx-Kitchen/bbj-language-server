@@ -25,6 +25,7 @@ import {
     isDowngradedSyntaxWarning,
     isSyntaxComplaint,
     lineSpansOverlap,
+    statementLines,
     syntaxComplaintKey,
     textLineLookup
 } from './bbj-diagnostic-reconciliation.js';
@@ -428,7 +429,7 @@ export function composeWithKeptCheck(input: KeptCheckComposition): Diagnostic[] 
             processed.push(diagnostic);
             continue;
         }
-        const overlapsPlaced = placed.some(p => lineSpansOverlap(diagnostic.range, p.range));
+        const overlapsPlaced = placed.some(p => lineSpansOverlap(statementLines(diagnostic.range, liveLineText), p.range));
         if (overlapsPlaced) {
             continue;
         }

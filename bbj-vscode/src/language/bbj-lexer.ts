@@ -1,4 +1,4 @@
-import { DEFAULT_TOKENIZE_OPTIONS, DefaultLexer, LexerResult, TokenizeOptions } from "langium";
+import { DEFAULT_TOKENIZE_OPTIONS, DefaultLexer, LexerResult, TextDocument, TokenizeOptions } from "langium";
 
 /** A comma with nothing after it but spaces and the start of a `:` continuation line. */
 const ENDS_ON_COMMA = /,(?:[ \t]|\r?\n:)*$/;
@@ -6,7 +6,11 @@ const ENDS_ON_COMMA = /,(?:[ \t]|\r?\n:)*$/;
 export class BbjLexer extends DefaultLexer {
 
     override tokenize(text: string, options: TokenizeOptions = DEFAULT_TOKENIZE_OPTIONS): LexerResult {
-        const result = super.tokenize(this.prepareLineSplitter(text), options);
+        const joined = this.joinLines(text);
+        const result = super.tokenize(joined.text, options);
+        if (joined.joints.length > 0) {
+            this.restorePositions(result, text, joined.joints);
+        }
         if (options.mode === 'partial' && ENDS_ON_COMMA.test(text)) {
             this.separatorInsteadOfTrailingComma(result);
         }
@@ -28,49 +32,81 @@ export class BbjLexer extends DefaultLexer {
         }
     }
 
+    /** The text to lex: every `:` continuation line is joined to the line before it. */
     protected prepareLineSplitter(text: string): string {
-        const windowsEol = text.includes('\r\n');
-        // Split into (line, delimiter) pairs so each line's own original EOL can be re-emitted
-        // below instead of a single globally-detected one — using one global EOL for every line
-        // corrupts every downstream token offset on mixed CRLF/LF input (P61-D2-006).
-        // Deliberately does NOT split on a bare `\r`: the prior splitter (/\r?\n/g) left a lone
-        // `\r` embedded inside its line, and widening that here would change what the
-        // colon-continuation loop below sees as a line boundary — beyond this fix's CRLF/LF
-        // scope (P67-WR-04).
-        const parts = text.split(/(\r\n|\n)/);
-        const lines: string[] = [];
-        const delimiters: string[] = [];
-        for (let i = 0; i < parts.length; i += 2) {
-            lines.push(parts[i]);
-            if (i + 1 < parts.length) {
-                delimiters.push(parts[i + 1]);
-            }
+        return this.joinLines(text).text;
+    }
+
+    /**
+     * Joins the `:` continuation lines, so that a name or string split over two lines is one token.
+     * Only the line break and the `:` are left out; {@link restorePositions} accounts for them.
+     *
+     * A line ends at CRLF or LF, never at a lone `\r` (P67-WR-04), and every line keeps its own
+     * line break, so mixed files keep their offsets (P61-D2-006). One line break is added at the
+     * end, because several tokens need one after them.
+     */
+    private joinLines(text: string): JoinedText {
+        const joints: Joint[] = [];
+        let joined = '';
+        let copied = 0;
+        for (const match of text.matchAll(/\r?\n:/g)) {
+            joined += text.substring(copied, match.index);
+            copied = match.index + match[0].length;
+            joints.push({ joined: joined.length, original: copied });
         }
-        for (let i = 0; i < lines.length - 1; i++) {
-            const start = i + 1;
-            let lineIndex = start;
-            let nextLine = lines[lineIndex];
-            let end = 0;
-            while (nextLine && nextLine.charAt(0) === ':') {
-                end = lineIndex;
-                nextLine = lines[++lineIndex];
+        joined += text.substring(copied) + (text.includes('\r\n') ? '\r\n' : '\n');
+        return { text: joined, joints };
+    }
+
+    /** Gives tokens and errors found in the joined text their position in the original text. */
+    private restorePositions(result: LexerResult, text: string, joints: Joint[]): void {
+        const document = TextDocument.create('', '', 0, text);
+        const toOriginal = (offset: number): number => {
+            // The last joint at or before the offset
+            let low = 0;
+            let high = joints.length;
+            while (low < high) {
+                const middle = (low + high) >>> 1;
+                if (joints[middle].joined <= offset) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
             }
-            if (end > 0) {
-                let line = lines[i];
-                const lineAmount = end - start + 1;
-                const replaceLines = new Array<string>(lineAmount).fill('');
-                const splitLines = lines.splice(start, lineAmount, ...replaceLines).map(e => e.substring(1));
-                const padding = ' '.repeat(splitLines.length);
-                line = [line, ...splitLines, padding].join('');
-                lines[i] = line;
-                i = end;
+            const joint = joints[low - 1];
+            return joint ? joint.original + offset - joint.joined : offset;
+        };
+        for (const token of [...result.tokens, ...result.hidden]) {
+            // endOffset is the last character of the token. It is converted by itself, as a token
+            // can start on one line and end on the next.
+            const endOffset = token.endOffset ?? token.startOffset + token.image.length - 1;
+            if (endOffset < joints[0].joined) {
+                continue;
             }
+            token.startOffset = toOriginal(token.startOffset);
+            token.endOffset = toOriginal(endOffset);
+            const start = document.positionAt(token.startOffset);
+            const end = document.positionAt(token.endOffset);
+            token.startLine = start.line + 1;
+            token.startColumn = start.character + 1;
+            token.endLine = end.line + 1;
+            token.endColumn = end.character + 1;
         }
-        // The last element has no captured delimiter (it's either the true final line with no
-        // trailing terminator, or the empty tail after a genuine trailing terminator); fall back
-        // to the single detected EOL there, matching this function's prior behavior exactly.
-        const eol = windowsEol ? '\r\n' : '\n';
-        return lines.map((line, i) => line + (delimiters[i] ?? eol)).join('');
+        for (const error of result.errors) {
+            const end = toOriginal(error.offset + error.length - 1) + 1;
+            error.offset = toOriginal(error.offset);
+            error.length = end - error.offset;
+            const start = document.positionAt(error.offset);
+            error.line = start.line + 1;
+            error.column = start.character + 1;
+            error.message = this.errorMessageProvider.buildUnexpectedCharactersMessage(
+                text, error.offset, error.length, error.line, error.column);
+        }
     }
 
 }
+
+/** Where the text after a `:` starts, in the joined and in the original text. */
+type Joint = { joined: number, original: number };
+
+type JoinedText = { text: string, joints: Joint[] };

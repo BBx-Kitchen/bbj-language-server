@@ -11,7 +11,8 @@ import {
     Module,
     createParser,
     inject,
-    prepareLangiumParser
+    prepareLangiumParser,
+    type CstNodeBuilder
 } from 'langium';
 import { LangiumSharedServices, LangiumServices, PartialLangiumServices, createDefaultSharedModule, createDefaultModule, DefaultSharedModuleContext, NormalizedTextDocuments } from 'langium/lsp';
 import { BBjCodeActionProvider } from './bbj-code-action-provider.js';
@@ -28,6 +29,7 @@ import { BBjDocumentValidator } from './bbj-document-validator.js';
 import { BBjHoverProvider } from './bbj-hover.js';
 import { BBjIndexManager } from './bbj-index-manager.js';
 import { BBjInlayHintProvider } from './bbj-inlay-hint-provider.js';
+import { BBjCstNodeBuilder } from './bbj-cst-node-builder.js';
 import { BbjLexer } from './bbj-lexer.js';
 import { BbjLinker } from './bbj-linker.js';
 import { BBjNodeKindProvider } from './bbj-node-kind.js';
@@ -176,6 +178,8 @@ function overrideAmbiguityLogging(parser: LangiumParser | LangiumCompletionParse
 
 function createBBjParser(services: LangiumServices): LangiumParser {
     const parser = prepareLangiumParser(services);
+    // Langium keeps the builder private and has no service for it.
+    (parser as unknown as { nodeBuilder: CstNodeBuilder }).nodeBuilder = new BBjCstNodeBuilder();
     overrideAmbiguityLogging(parser);
     parser.finalize();
     return parser;

@@ -332,6 +332,16 @@ export function createDecodeInCodeHandler(deps: SetOptsInCodeDeps): (params: Set
                 }
             }
 
+            // The first line after the region, or the line of an insertion, must not continue the
+            // line before it with ':', or the edit would join it to the generated code.
+            const lineAfter = document.textDocument.getText({
+                start: { line: endLine, character: 0 },
+                end: { line: endLine, character: 1 },
+            });
+            if (lineAfter === ':') {
+                return notEditable();
+            }
+
             // Structural backstop: unreachable given the requirements above, kept so no future
             // refactor can hand either writer an inverted range.
             if (startLine > endLine) {

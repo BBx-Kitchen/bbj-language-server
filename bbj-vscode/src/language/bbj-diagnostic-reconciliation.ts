@@ -22,6 +22,7 @@
 
 import { DocumentValidator, LangiumDocument, TextDocument, URI, UriUtils } from 'langium';
 import { Diagnostic, DiagnosticSeverity, MarkupContent, Range } from 'vscode-languageserver';
+import { firstContinuedLine, lastContinuedLine } from './continuation-lines.js';
 import { END_OF_LINE_CHARACTER } from './lsp-position.js';
 
 /**
@@ -165,6 +166,17 @@ export function lineSpansOverlap(a: Range, b: Range): boolean {
 }
 
 /**
+ * The range widened to all lines of its `:`-continued statement. BBj reports an error on the first
+ * of them, Langium on the line the code is on.
+ */
+export function statementLines(range: Range, lineText: LineTextLookup): Range {
+    return {
+        start: { line: firstContinuedLine(range.start.line, lineText), character: 0 },
+        end: { line: lastContinuedLine(range.end.line, lineText), character: END_OF_LINE_CHARACTER }
+    };
+}
+
+/**
  * Reconciles Langium's diagnostics against one verdict's diagnostics. Pure: neither input array
  * nor any diagnostic in it is mutated, and equal inputs give equal outputs. `langiumDiagnostics`
  * must not itself contain verdict diagnostics — this function only ever produces the union of the
@@ -200,7 +212,7 @@ export function reconcileWithVerdict(
         }
         const key = syntaxComplaintKey(diagnostic.message, lineText(diagnostic.range.start.line));
         seen.add(key);
-        const overlapsVerdict = verdictDiagnostics.some(verdictDiagnostic => lineSpansOverlap(diagnostic.range, verdictDiagnostic.range));
+        const overlapsVerdict = verdictDiagnostics.some(verdictDiagnostic => lineSpansOverlap(statementLines(diagnostic.range, lineText), verdictDiagnostic.range));
         if (!overlapsVerdict) {
             processed.push(downgradeSyntaxComplaint(diagnostic));
         }
@@ -252,7 +264,7 @@ export function reconcileEarlyVerdict(
         }
         const line = diagnostic.range.start.line;
         const matched = validatedLineText(line) === liveLineText(line);
-        const overlapsVerdict = verdictDiagnostics.some(verdictDiagnostic => lineSpansOverlap(diagnostic.range, verdictDiagnostic.range));
+        const overlapsVerdict = verdictDiagnostics.some(verdictDiagnostic => lineSpansOverlap(statementLines(diagnostic.range, validatedLineText), verdictDiagnostic.range));
         if (overlapsVerdict) {
             if (matched) {
                 seen.add(syntaxComplaintKey(diagnostic.message, liveLineText(line)));
@@ -316,7 +328,7 @@ export function reconcileWithFallbackCheck(
         const line = diagnostic.range.start.line;
         const matched = validatedLineText(line) === checkedLineText(line);
         const overlapsCheck = matched
-            && cplDiagnostics.some(cplDiagnostic => lineSpansOverlap(diagnostic.range, cplDiagnostic.range));
+            && cplDiagnostics.some(cplDiagnostic => lineSpansOverlap(statementLines(diagnostic.range, validatedLineText), cplDiagnostic.range));
         if (overlapsCheck) {
             seen.add(syntaxComplaintKey(diagnostic.message, checkedLineText(line)));
             // dropped — the fallback's own diagnostic on this line replaces it.
