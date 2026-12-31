@@ -56,10 +56,7 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
 
     for (const element of doc.elements) {
         if (!isBlockTag(element)) {
-            const text = normalizeLines(element.toMarkdown(options));
-            if (text) {
-                summary.push(text);
-            }
+            summary.push(element.toMarkdown(options).trimEnd());
             continue;
         }
         const content = oneLine(element.content.toMarkdown(options));
@@ -91,7 +88,7 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
                 versions.push(content);
                 break;
             default:
-                others.push(element.toMarkdown(options));
+                others.push(openHtmlBlocks(element.toMarkdown(options)));
         }
     }
 
@@ -99,7 +96,9 @@ export function renderDocComment(doc: JSDocComment, renderLink?: JSDocRenderOpti
     if (deprecated.length > 0) {
         sections.push(`**Deprecated** ${deprecated.join(' ')}`.trimEnd());
     }
-    sections.push(...summary);
+    const text = summary.join('\n\n'); // as a whole: a `<pre>` can have empty lines
+    const opened = openHtmlBlocks(text);
+    sections.push(...(opened === text ? summary : [opened]).map(normalizeLines).filter(part => part.length > 0));
     if (params.length > 0 && !omitParameters) {
         sections.push(`**Parameters**\n${params.join('\n')}`);
     }
@@ -199,6 +198,57 @@ function seeItem(content: string, renderLink?: JSDocRenderOptions['renderLink'])
     }
     const [, target, rest] = match;
     return `- ${renderLink?.(target, target) ?? target}${rest ?? ''}`;
+}
+
+/** The tags that start an HTML block in Markdown, except `<pre>`; not `List<Table>` or `List<P>`. */
+const BLOCK_NAMES = 'address|article|aside|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption'
+    + '|figure|footer|form|h[1-6]|head|header|hr|html|legend|li|main|menu|nav|ol|p|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul';
+const BLOCK_TAG = String.raw`(?<!\w(?=<P>))</?(?:${BLOCK_NAMES}|${BLOCK_NAMES.toUpperCase()})(?:\s[^<>]*)?/?>`;
+/** Nothing to show between two blocks; alone on a line, a `<br>` would start an HTML block, too. */
+const BREAK = '<(?:br|BR)\\s*/?>|<!--[^<>]*-->';
+const HTML_BLOCK = new RegExp([
+    // Code stays as it is: a fenced block, also in a quote or list item, and a code span.
+    '(?<code>((?<!`)`{3,}(?!`|[^\\n]*`)|(?<!~)~{3,}(?!~))(?<=^[ \\t>*+\\-\\d.]*\\2)[^]*?(?:\\n[ \\t>]*\\2|$(?![^]))|(?<![`\\\\])(`{1,3})(?!`)[^\\n]*?[^`\\n]\\3(?!`))',
+    // The space before a tag can be part of the match before it. So can an inline tag alone on the next line, which would start an HTML block.
+    '(?:(?<!\\s)\\s*)?(?:'
+    + `<(?:pre|PRE)(?:\\s[^<>]*)?>(?<pre>[^]*?)(?:</(?:pre|PRE)>|$(?![^]))\\s*(?:(?:${BREAK})\\s*)*`
+    + `|(?<tags>${BLOCK_TAG}\\s*(?:(?:${BLOCK_TAG}|${BREAK})\\s*)*)`
+    + `)(?:(?!${BLOCK_TAG})(?<inline><(?!pre|PRE)/?[a-zA-Z][^<>]*>)[ \\t]*\\n)?`
+].join('|'), 'gm');
+
+/**
+ * Replaces the block tags of a doc comment by Markdown. VS Code drops an HTML block, which has all text
+ * up to the next empty line, and IntelliJ shows the Markdown in it as raw text. Inline HTML stays.
+ */
+function openHtmlBlocks(text: string): string {
+    return text.replace(HTML_BLOCK, (match, ...args) => {
+        const { code, pre, tags, inline } = args.at(-1) as Record<string, string | undefined>;
+        if (code !== undefined) {
+            return match;
+        }
+        const start = inline ? `${inline} ` : '';
+        if (tags === undefined) {
+            return `\n\n${preformatted(pre!)}\n\n${start}`;
+        }
+        const names = tags.toLowerCase();
+        const heading = /<h([1-6])[^<>]*>\s*$/.exec(names);
+        const separator = /^\s*(?:<\/?li\b[^<>]*>\s*)+$/.test(names) ? '\n' : /^\s*(?:<\/?t[dh]\b[^<>]*>\s*)+$/.test(names) ? ' | ' : '\n\n';
+        const item = names.lastIndexOf('<li') > names.lastIndexOf('</li') ? '- ' : '';
+        return `${separator}${item}${heading ? `${'#'.repeat(Number(heading[1]))} ` : ''}${start}`;
+    });
+}
+
+/** The content of a `<pre>`, also of `<pre><code>` and `<pre>{@code`, as a fenced block, where Markdown shows tags and entities as written. */
+function preformatted(content: string): string {
+    let code = content.replace(/<\/?(?:a|b|code|em|font|i|span|strong|u)(?:\s[^<>]*)?>/g, '')
+        .replace(/^\s*<div style=[^<>]*>([^]*)<\/div>\s*$/, '$1').trimEnd(); // a frame around the code
+    if (/^\s*\{@code\b/.test(code) && code.endsWith('}')) {
+        code = code.slice(code.indexOf('{@code') + 6, -1).trimEnd();
+    }
+    code = code.replace(/^(?:[ \t]*\n)+/, '').replace(/^ /gm, '') // the space after the comment line's `*`
+        .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    const fence = code.includes('```') ? '~~~' : '```';
+    return code && `${fence}\n${code}\n${fence}`;
 }
 
 /** Drops the indentation a comment line keeps after its `*`, outside fenced code blocks. */
