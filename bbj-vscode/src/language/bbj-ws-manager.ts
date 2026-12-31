@@ -25,7 +25,8 @@ import { setSuppressCascading, setMaxErrors, setCompilerTrigger } from "./bbj-do
 import { setParameterHintMode } from "./bbj-inlay-hint-provider.js";
 import { resolveConfigPath, extractConsumedConfigContent, consumedConfigSnapshot, type ResolvedConfigPath } from "./config-path-resolver.js";
 import { isPathInside } from "./path-containment.js";
-import { programWorkingDirectory } from "./program-path-resolution.js";
+import { programPathCandidates, programWorkingDirectory } from "./program-path-resolution.js";
+import { TOKENIZED_BBJ_MAGIC_TEXT } from "../tokenized-bbj.js";
 
 export class BBjWorkspaceManager extends DefaultWorkspaceManager {
 
@@ -57,6 +58,11 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
     private compilerConfig: Record<string, unknown> = {};
     /** Files outside PREFIX and every workspace folder, loaded only because a USE names them (#751). */
     private readonly looseUseTargets = new Set<string>();
+    /**
+     * Files that a USE names and that exist, but are not loaded as documents (#764). True for a
+     * tokenized file, false for source that the workspace traversal does not index.
+     */
+    private readonly unloadedUseTargets = new Map<string, boolean>();
 
     constructor(services: LangiumSharedServices) {
         super(services);
@@ -264,8 +270,8 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
                 return false;
             }
         }
-        // Note: Binary file filtering (files starting with '<<bbj>>') is now handled
-        // during document building phase via document validators, not during traversal
+        // Note: tokenized files (starting with '<<bbj>>') are loaded like any other; the document
+        // validator does not check them, and findTokenizedUseTarget() recognizes them for USE
         return super.shouldIncludeEntry(entry);
     }
 
@@ -304,6 +310,42 @@ export class BBjWorkspaceManager extends DefaultWorkspaceManager {
      */
     public registerLooseUseTarget(documentUri: URI): void {
         this.looseUseTargets.add(documentUri.toString());
+    }
+
+    /**
+     * Records what the document builder found at `uri`: a tokenized file (true), source that is
+     * not loaded (false), or nothing to remember (undefined). Returns whether that is news.
+     */
+    public recordUnloadedUseTarget(uri: URI, tokenized: boolean | undefined): boolean {
+        const key = uri.toString();
+        if (this.unloadedUseTargets.get(key) === tokenized) {
+            return false;
+        }
+        if (tokenized === undefined) {
+            this.unloadedUseTargets.delete(key);
+        } else {
+            this.unloadedUseTargets.set(key, tokenized);
+        }
+        return true;
+    }
+
+    /**
+     * The file that BBj finds first for the USE path `path` in `documentUri`, when that file is
+     * tokenized. Answers from memory: a loaded document decides by its own text, any other file
+     * by what the document builder recorded.
+     */
+    public findTokenizedUseTarget(path: string, documentUri: URI): URI | undefined {
+        const candidates = programPathCandidates(path, documentUri, this.getWorkspaceFolderUris(), this.settings?.prefixes ?? []);
+        for (const uri of candidates) {
+            const document = this.langiumDocuments.getDocument(uri);
+            const tokenized = document
+                ? document.textDocument.getText().startsWith(TOKENIZED_BBJ_MAGIC_TEXT)
+                : this.unloadedUseTargets.get(uri.toString());
+            if (tokenized !== undefined) {
+                return tokenized ? uri : undefined;
+            }
+        }
+        return undefined;
     }
 
     /**

@@ -240,15 +240,15 @@ describe('Prefix tests', () => {
         `, { documentUri: 'file:///prefix/BBjWidget/BBjWidget.bbj' });
     });
 
-    test('USE referencing file with no classes (e.g., binary) shows file-path error', async () => {
-        // Pre-parse binary-like content at a PREFIX URI - produces no BbjClass nodes
-        await parse('<<bbj>>', { documentUri: 'file:///prefix/BinaryFile/BinaryFile.bbj' });
+    test('USE referencing file with no classes shows file-path error', async () => {
+        // Pre-parse a program without classes - produces no BbjClass nodes
+        await parse('PRINT "no classes"', { documentUri: 'file:///prefix/NoClasses/NoClasses.bbj' });
 
         const document = await parse(`
-            use ::BinaryFile/BinaryFile.bbj::SomeClass
-        `, { documentUri: 'file:///prefix/test-binary.bbj', validation: true });
+            use ::NoClasses/NoClasses.bbj::SomeClass
+        `, { documentUri: 'file:///prefix/test-no-classes.bbj', validation: true });
         expectNoParserLexerErrors(document);
-        // Should have a file-path warning because the "binary" file has no BbjClass in the index
+        // Should have a file-path warning because the file has no BbjClass in the index
         // (severity 1 = Error for file-not-found, severity 2 = Warning for file-found-no-classes)
         const filePathErrors = document.diagnostics?.filter(d =>
             (d.severity === 1 || d.severity === 2) && Diagnostic.getMessageString(d).startsWith("File '")

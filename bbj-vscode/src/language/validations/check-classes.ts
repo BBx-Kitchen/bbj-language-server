@@ -1,5 +1,6 @@
 import { AstUtils, ValidationChecks, ValidationRegistry } from 'langium';
 import type { BBjServices } from '../bbj-module.js';
+import type { BBjWorkspaceManager } from '../bbj-ws-manager.js';
 import { BBjAstType, isBbjClass } from '../generated/ast.js';
 import { checkClassReference, checkBBjClass } from './check-class-reference.js';
 import { checkMethodReturn, checkFieldInit } from './check-return-types.js';
@@ -9,6 +10,7 @@ import { checkCyclicInheritance } from './check-cyclic-inheritance.js';
 export function registerClassChecks(registry: ValidationRegistry, services: BBjServices) {
     const inferer = services.types.Inferer;
     const javaInterop = services.java.JavaInteropService;
+    const wsManager = services.shared.workspace.WorkspaceManager as BBjWorkspaceManager;
     const classChecks: ValidationChecks<BBjAstType> = {
         Use: (use, accept) => {
             if(!use.bbjClass) {
@@ -38,14 +40,14 @@ export function registerClassChecks(registry: ValidationRegistry, services: BBjS
                     node: decl,
                     property: 'extends',
                     index
-                }, javaInterop);
+                }, javaInterop, wsManager);
             });
             decl.implements.forEach((implement, index) => {
                 checkClassReference(accept, implement, {
                     node: decl,
                     property: 'implements',
                     index
-                }, javaInterop);
+                }, javaInterop, wsManager);
             });
             // Check for cyclic inheritance
             if (decl.extends.length > 0) {
@@ -56,7 +58,7 @@ export function registerClassChecks(registry: ValidationRegistry, services: BBjS
             checkClassReference(accept, call.klass, {
                 node: call,
                 property: 'klass'
-            }, javaInterop);
+            }, javaInterop, wsManager);
             checkInstantiable(call, accept);
             checkConstructorArguments(call, accept);
         },
@@ -64,24 +66,24 @@ export function registerClassChecks(registry: ValidationRegistry, services: BBjS
             checkClassReference(accept, meth.returnType, {
                 node: meth,
                 property: 'returnType'
-            }, javaInterop);
+            }, javaInterop, wsManager);
             checkMethodReturn(meth, accept, inferer);
         },
         FieldDecl: (field, accept) => {
             checkClassReference(accept, field.type, {
                 node: field,
                 property: 'type'
-            }, javaInterop);
+            }, javaInterop, wsManager);
             checkFieldInit(field, accept);
         },
         ParameterDecl: (param, accept) => checkClassReference(accept, param.type, {
             node: param,
             property: 'type'
-        }, javaInterop),
+        }, javaInterop, wsManager),
         VariableDecl: (decl, accept) => checkClassReference(accept, decl.type, {
             node: decl,
             property: 'type'
-        }, javaInterop),
+        }, javaInterop, wsManager),
     };
     registry.register(classChecks);
 }
