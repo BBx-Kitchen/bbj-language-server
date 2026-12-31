@@ -103,6 +103,13 @@ describe('TextMate highlighting (#107)', () => {
         expect(remToken!.scopes.some(s => s.startsWith('comment.line.bbj')), 'bare REM is comment-scoped').toBe(true);
     });
 
+    test('REM inside an identifier is not scoped as a comment', () => {
+        const lines = tokenizeLines(['theorem = 1', 'x = sorem foo']);
+        for (const tokens of lines) {
+            expect(tokens.some(t => t.scopes.some(s => s.startsWith('comment.line.bbj'))), 'identifier line has no comment scope').toBe(false);
+        }
+    });
+
     test('P62-D2-008 — REM followed by text still scopes as a comment as before', () => {
         const [tokens] = tokenizeLines(['REM this is a comment']);
         const remToken = tokens.find(t => t.text.startsWith('REM'));
