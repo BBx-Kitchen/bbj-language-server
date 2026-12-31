@@ -564,6 +564,12 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         }
 
         const items = this.buildInstanceMemberItems(klass);
+        for (const item of items) {
+            if (followingSuffixLength(document.textDocument, offset, item.label) > 0) {
+                item.textEdit = TextEdit.replace(
+                    { start: params.position, end: document.textDocument.positionAt(offset + 1) }, item.label);
+            }
+        }
         return { items, isIncomplete: false };
     }
 
@@ -868,8 +874,15 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
                 detail: retType,
                 description: signature
             }
-            superImpl.insertTextFormat = 2 // activate snippet syntax
-            superImpl.insertText = label((p, i) => "${" + (i + 1) + ":" + p + "}")  // snippet syntax: ${1:foo} ${2:bar}
+            const { textDocument, offset } = _context
+            const nameEnd = offset + followingSuffixLength(textDocument, offset, nodeDescription.name)
+            if (textDocument.getText().charAt(nameEnd) === '(') {
+                // The argument list is already there: insert the name only
+                superImpl.insertText = nodeDescription.name
+            } else {
+                superImpl.insertTextFormat = 2 // activate snippet syntax
+                superImpl.insertText = label((p, i) => "${" + (i + 1) + ":" + p + "}")  // snippet syntax: ${1:foo} ${2:bar}
+            }
             superImpl.detail = signature
             if (nodeDescription.node) {
                 // Build documentation from node's pre-populated docu field (set by java-interop.ts
@@ -911,6 +924,21 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
             superImpl.detail = this.declarationDetail(nodeDescription);
         }
         return superImpl;
+    }
+
+    /**
+     * Langium ends the range at the cursor. With the cursor between a name and its suffix
+     * (`cus|!`) the suffix is replaced too, otherwise accepting `cust!` gives `cust!!`. Letters
+     * after the cursor stay, as everywhere else in completion.
+     */
+    protected override buildCompletionTextEdit(context: CompletionContext, label: string, newText: string): TextEdit | undefined {
+        const edit = super.buildCompletionTextEdit(context, label, newText);
+        const name = label.split('(', 1)[0]; // the label of a function has its parameters
+        const suffixLength = followingSuffixLength(context.textDocument, context.offset, name);
+        if (edit && suffixLength > 0) {
+            edit.range.end = context.textDocument.positionAt(context.offset + suffixLength);
+        }
+        return edit;
     }
 
     /**
@@ -961,6 +989,16 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
 // during field-completion recovery (see recoverCollapsedClassMethod). Its value is
 // irrelevant — it is only used to keep the parser from unwinding the class.
 const FIELD_COMPLETION_PROBE_ID = 'a';
+
+/**
+ * 1 when the character at `offset` is the suffix (`!`, `$` or `%`) that `name` ends with, else 0.
+ * Only right after a part of a name, `.` or `#`: in `print |$41$` the `$` starts a hex string.
+ */
+function followingSuffixLength(textDocument: LangiumDocument['textDocument'], offset: number, name: string): number {
+    const text = textDocument.getText();
+    const next = text.charAt(offset);
+    return /[!$%]/.test(next) && name.endsWith(next) && /[\w.#]/.test(text.charAt(offset - 1)) ? 1 : 0;
+}
 
 function toSimpleName(type: string): string {
     return type.split('.').pop() || type
