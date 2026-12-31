@@ -657,12 +657,10 @@ classend
             // Confirmed via the same throwaway pre-Task-1 probe: the base tree produces the
             // identical shape here -- a single `#` never reaches an Assignment or SymbolRef node
             // this plan's guards touch at all (it is a bare parser-level rejection at the very
-            // first token of the file), so nothing this plan changed can affect it. Compared by
-            // count and by each message's own stable, deterministic text/prefix rather than a
-            // literal multi-kilobyte snapshot of Chevrotain's full alternative-token listing.
+            // first token of the file), so nothing this plan changed can affect it.
             expect(messages).toHaveLength(2);
             expect(messages[1]).toBe('Expecting end of file but found `#`.');
-            expect(messages[0]).toMatch(/^Expecting: one of these possible Token sequences:/);
+            expect(messages[0]).toBe('Incomplete or invalid syntax at `#`.');
         });
 
         test('validating the same malformed input twice in a row yields identical diagnostics both times', async () => {

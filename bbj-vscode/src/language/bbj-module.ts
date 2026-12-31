@@ -30,6 +30,7 @@ import { BBjIndexManager } from './bbj-index-manager.js';
 import { BBjInlayHintProvider } from './bbj-inlay-hint-provider.js';
 import { BbjLexer } from './bbj-lexer.js';
 import { BbjLinker } from './bbj-linker.js';
+import { skipAlternativesInErrors } from './bbj-no-alternative-error.js';
 import { BBjNodeKindProvider } from './bbj-node-kind.js';
 import { BBjAstNodeDescriptionProvider } from './bbj-nodedescription-provider.js';
 import { BbjNameProvider, BbjScopeProvider } from './bbj-scope.js';
@@ -177,6 +178,7 @@ function overrideAmbiguityLogging(parser: LangiumParser | LangiumCompletionParse
 function createBBjParser(services: LangiumServices): LangiumParser {
     const parser = prepareLangiumParser(services);
     overrideAmbiguityLogging(parser);
+    skipAlternativesInErrors(parser);
     parser.finalize();
     return parser;
 }
@@ -193,6 +195,7 @@ function createBBjCompletionParser(services: LangiumServices): LangiumCompletion
     const parser = new BBjCompletionParser(services);
     createParser(grammar, parser, lexer.definition);
     overrideAmbiguityLogging(parser);
+    skipAlternativesInErrors(parser);
     parser.finalize();
     return parser;
 }
