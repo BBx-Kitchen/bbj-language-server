@@ -159,6 +159,39 @@ o! = new Test()
 `);
             expect(messages.some(m => /No constructor of/.test(m))).toBe(false);
         });
+
+        test('no arguments are accepted when only constructors with arguments are declared (#752)', async () => {
+            const messages = await messagesOf(`
+class public Test
+  method public Test(BBjString a!)
+  methodend
+classend
+
+class public SubTest extends Test
+  method public SubTest(BBjString a!, BBjString b!)
+    #super!(a!)
+  methodend
+classend
+
+o! = new Test()
+p! = new SubTest()
+`);
+            expect(messages.filter(m => /No constructor of/.test(m))).toEqual([]);
+        });
+
+        test('a wrong non-zero argument count is still an error next to a no-argument call (#752)', async () => {
+            const messages = await messagesOf(`
+class public Test
+  method public Test(BBjString a!)
+  methodend
+classend
+
+o! = new Test()
+p! = new Test("a", "b")
+`);
+            expect(messages.filter(m => /No constructor of/.test(m)))
+                .toEqual([`No constructor of 'Test' takes 2 argument(s) (expected 1).`]);
+        });
     });
 });
 

@@ -28,7 +28,8 @@ export function checkInstantiable(call: ConstructorCall, accept: ValidationAccep
  * Validates the argument count of a `new` call against the declared constructors of a BBj class
  * (#87). BBj constructors are methods whose name matches the class name (case-insensitive), and
  * a class may declare several overloads. Only checked when the class declares at least one
- * constructor and the class resolves to a BBj class — Java classes (constructors resolved via
+ * constructor, the call passes at least one argument (BBj always accepts `new X()`), and the
+ * class resolves to a BBj class — Java classes (constructors resolved via
  * java-interop) and array allocations are left alone. Argument *types* are not checked here, to
  * avoid false positives without java-interop-backed inference.
  */
@@ -47,6 +48,9 @@ export function checkConstructorArguments(call: ConstructorCall, accept: Validat
         return; // no explicit constructor declared — nothing to check against
     }
     const argCount = call.args.length;
+    if (argCount === 0) {
+        return; // BBj accepts `new X()` even when only constructors with arguments are declared (#752)
+    }
     if (!constructors.some(ctor => ctor.params.length === argCount)) {
         const counts = [...new Set(constructors.map(c => c.params.length))].sort((a, b) => a - b).join(' or ');
         accept('error', `No constructor of '${klass.name}' takes ${argCount} argument(s) (expected ${counts}).`, {
