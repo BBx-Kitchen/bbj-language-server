@@ -123,4 +123,35 @@ describe('TextMate highlighting (#107)', () => {
         expect(lenToken, 'LEN= token present').toBeDefined();
         expect(lenToken!.scopes.includes('keyword.control.bbj'), 'LEN= scoped as keyword').toBe(true);
     });
+
+    // #730: keyword.control.bbj must list the keywords from bbj.langium, and must not list
+    // function names (DIR, ISZ, TBL) that the grammar does not treat as keywords.
+    describe('keyword.control.bbj stays in sync with bbj.langium (#730)', () => {
+        const KEYWORD_SCOPE = 'keyword.control.bbj';
+        const MISSING_KEYWORDS = [
+            'BACKGROUND', 'CAST', 'CHANOPT', 'CLEARP', 'CLIPCLEAR', 'CLIPFROMFILE', 'CLIPLOCK', 'CLIPTOFILE',
+            'CLIPUNLOCK', 'DATA', 'DELETE', 'DENUM', 'DOM', 'DREAD', 'DUMP', 'ENDTRACE', 'FILE', 'FILEOPT',
+            'FLOATINGPOINT', 'FNEND', 'FROM', 'FULLTEXT', 'INDEXED', 'INPUTE', 'INPUTN', 'IOLIST', 'LCHECKIN',
+            'LIMIT', 'LOAD', 'LOCK', 'ON', 'PREFIX', 'REMOVE', 'RESCLOSE', 'RESET', 'RESTORE', 'RETRY', 'SAVE',
+            'SAVEP', 'SELECT', 'SERIAL', 'SETDAY', 'SETDRIVE', 'SETTERM', 'SETTIME', 'SETTRACE', 'SORT', 'SORTBY',
+            'SQLCOMMIT', 'SQLROLLBACK', 'START', 'TABLE', 'UNLOCK', 'UPDATELIC', 'VOID', 'WHERE', 'XCALL', 'XFILE',
+        ];
+
+        for (const kw of MISSING_KEYWORDS) {
+            test(`${kw} is scoped as a keyword`, () => {
+                const [tokens] = tokenizeLines([`${kw} x`]);
+                const keywordTexts = tokens.filter(t => t.scopes.includes(KEYWORD_SCOPE)).map(t => t.text.toUpperCase());
+                expect(keywordTexts.includes(kw), `${kw} scoped as keyword`).toBe(true);
+            });
+        }
+
+        for (const fn of ['DIR', 'ISZ', 'TBL']) {
+            test(`${fn} is not scoped as a keyword`, () => {
+                const [tokens] = tokenizeLines([`x$ = ${fn}("")`]);
+                // Unmatched code is grouped into larger tokens, so check that no keyword-scoped token covers the name.
+                const keywordTexts = tokens.filter(t => t.scopes.includes(KEYWORD_SCOPE)).map(t => t.text.toUpperCase());
+                expect(keywordTexts.some(text => text.includes(fn)), `${fn} scoped as keyword`).toBe(false);
+            });
+        }
+    });
 });
