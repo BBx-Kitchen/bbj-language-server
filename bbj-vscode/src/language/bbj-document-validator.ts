@@ -1,12 +1,14 @@
 // This class extends DefaultDocumentValidator
 
-import { AstNode, DefaultDocumentValidator, DiagnosticData, DiagnosticInfo, DocumentValidator, getDiagnosticRange, LangiumDocument, toDiagnosticSeverity } from "langium";
+import { AstNode, DefaultDocumentValidator, DiagnosticData, DiagnosticInfo, DocumentValidator, getDiagnosticRange, LangiumDocument, toDiagnosticSeverity, URI } from "langium";
 import type { BBjServices } from "./bbj-module.js";
 import type { TypeInferer } from "./bbj-type-inferer.js";
+import type { BBjWorkspaceManager } from "./bbj-ws-manager.js";
 import { CancellationToken, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Range } from "vscode-languageserver";
 import { isJavaClass, isMemberCall, isSymbolRef } from "./generated/ast.js";
 import { isInstanceAccessAssignment } from "./bbj-scope.js";
 import { END_OF_LINE_CHARACTER } from "./lsp-position.js";
+import { followsFromTokenizedFile, tokenizedFileMessage, tokenizedFileOfInlineReference, tokenizedFilesInUse } from "./tokenized-classes.js";
 import {
     classifyDocumentText,
     LINE_NUMBERED_DIAGNOSTIC_CODE,
@@ -346,6 +348,7 @@ export class BBjDocumentValidator extends DefaultDocumentValidator {
 
     /** Used by {@link processLinkingErrors} to type a MemberCall's receiver. */
     protected readonly typeInferer: TypeInferer;
+    protected readonly workspaceManager: BBjWorkspaceManager;
 
     /**
      * A `LangiumDocument` survives editor close (see `bbj-diagnostic-reconciliation.ts`'s own
@@ -357,6 +360,7 @@ export class BBjDocumentValidator extends DefaultDocumentValidator {
     constructor(services: BBjServices) {
         super(services);
         this.typeInferer = services.types.Inferer;
+        this.workspaceManager = services.shared.workspace.WorkspaceManager as BBjWorkspaceManager;
         services.shared.workspace.TextDocuments.onDidClose(event => {
             clearVerdictState(event.document.uri);
             clearKeptCheck(event.document.uri);
@@ -469,9 +473,21 @@ export class BBjDocumentValidator extends DefaultDocumentValidator {
     }
 
     protected override processLinkingErrors(document: LangiumDocument, diagnostics: Diagnostic[], _options: ValidationOptions): void {
+        // Tokenized files that already have their warning: those with a USE get it there, any
+        // other one at its first inline `::file::Class` reference (#764).
+        const reportedTokenizedFiles = tokenizedFilesInUse(document.parseResult.value, this.workspaceManager);
         for (const reference of document.references) {
             const linkingError = reference.error;
             if (linkingError) {
+                let tokenizedFile: URI | undefined;
+                if (!linkingError.message.includes('Cyclic reference')
+                    && followsFromTokenizedFile(linkingError.info, this.workspaceManager)) {
+                    tokenizedFile = tokenizedFileOfInlineReference(linkingError.info.container, this.workspaceManager);
+                    if (!tokenizedFile || reportedTokenizedFiles.has(tokenizedFile.toString())) {
+                        continue;
+                    }
+                    reportedTokenizedFiles.add(tokenizedFile.toString());
+                }
                 const container = linkingError.info.container;
                 const instanceMemberAccess = (isSymbolRef(container) && container.instanceAccess)
                     || isInstanceAccessAssignment(container);
@@ -544,9 +560,12 @@ export class BBjDocumentValidator extends DefaultDocumentValidator {
                 // The flagged Java-member case gets a message naming the member and its owner
                 // instead of Langium's own "NamedElement" wording; every other reference keeps
                 // Langium's message unchanged.
-                const message = javaMemberAccess
+                let message = javaMemberAccess
                     ? javaMemberLinkingMessage(refText, ownerSimpleName, linkingError.message)
                     : linkingError.message;
+                if (tokenizedFile) {
+                    message = tokenizedFileMessage(tokenizedFile);
+                }
 
                 diagnostics.push(this.toDiagnostic('error', message, info));
             }

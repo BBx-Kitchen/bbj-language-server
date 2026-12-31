@@ -21,6 +21,7 @@ import { registerUnknownJavaMemberChecks } from './validations/check-unknown-jav
 import { checkLineBreaks, getPreviousNode } from './validations/line-break-validation.js';
 import { NegativeLabelIdList } from './constants.js';
 import { getClass, getFQNFullname } from './bbj-nodedescription-provider.js';
+import { isTokenizedClass, tokenizedFileMessage } from './tokenized-classes.js';
 
 // Configuration for type resolution warnings
 let typeResolutionWarningsEnabled = true;
@@ -188,7 +189,7 @@ export class BBjValidator {
         } else if (isSimpleTypeRef(castExpr.castType)) {
             typeResolved = isClass(castExpr.castType.simpleClass.ref);
         }
-        if (!typeResolved) {
+        if (!typeResolved && !isTokenizedClass(castExpr.castType, this.workspaceManager)) {
             accept('warning', 'CAST references an unresolvable type', {
                 node: castExpr
             });
@@ -207,7 +208,7 @@ export class BBjValidator {
             if (receiverType && isBbjClass(receiverType)) {
                 if (receiverType.extends.length > 0) {
                     const superType = getClass(receiverType.extends[0]);
-                    if (!superType) {
+                    if (!superType && !isTokenizedClass(receiverType.extends[0], this.workspaceManager)) {
                         // Super class is unresolvable
                         accept('warning', `Cannot resolve super class for '${receiverType.name}'. Field resolution may be incomplete.`, {
                             node: memberCall
@@ -334,6 +335,11 @@ export class BBjValidator {
             if (match) {
                 const cleanPath = match[1];
                 const currentDocUri = AstUtils.getDocument(use).uri;
+                const tokenizedFile = this.workspaceManager.findTokenizedUseTarget(cleanPath, currentDocUri);
+                if (tokenizedFile) {
+                    accept('warning', tokenizedFileMessage(tokenizedFile), { node: use, property: 'bbjFilePath' });
+                    return;
+                }
                 // Working directory first, then PREFIX (#378, #526): the same candidates the
                 // scope provider uses, so the diagnostic agrees with actual resolution. A path
                 // that escapes every root is reported as not resolved.

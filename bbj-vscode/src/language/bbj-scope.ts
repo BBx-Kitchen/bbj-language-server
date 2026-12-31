@@ -326,6 +326,10 @@ export class BbjScopeProvider extends DefaultScopeProvider {
 
     private getBBjClassesFromFile(container: AstNode, bbjFilePath: string, simpleName: boolean) {
         const currentDocUri = AstUtils.getDocument(container).uri;
+        if (this.workspaceManager.findTokenizedUseTarget(bbjFilePath, currentDocUri)) {
+            // BBj takes the first file it finds, so a source file further down PREFIX does not count.
+            return EMPTY_SCOPE;
+        }
         // Working directory first, then PREFIX (#378, #526); see program-path-resolution.ts.
         const adjustedFileUris = programPathCandidates(
             bbjFilePath,

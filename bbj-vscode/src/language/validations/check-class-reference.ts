@@ -11,6 +11,8 @@ import { isTypeResolutionWarningsEnabled } from '../bbj-validator.js';
 import { getClass, getFQNFullname } from '../bbj-nodedescription-provider.js';
 import { BbjClass, isBbjClass, QualifiedClass } from '../generated/ast.js';
 import { KNOWN_BBJ_SCALAR_TYPES } from './class-types.js';
+import type { BBjWorkspaceManager } from '../bbj-ws-manager.js';
+import { isTokenizedClass } from '../tokenized-classes.js';
 
 function isSubFolderOf(folder: string, parentFolder: string) {
     if(parentFolder === folder) {
@@ -20,7 +22,7 @@ function isSubFolderOf(folder: string, parentFolder: string) {
     return relativePath && !relativePath.startsWith('..') && !isAbsolute(relativePath);
 }
 
-export function checkClassReference<N extends AstNode>(accept: ValidationAcceptor, qclass: QualifiedClass|undefined, info: DiagnosticInfo<N>, javaInterop: JavaInteropService | undefined): void {
+export function checkClassReference<N extends AstNode>(accept: ValidationAcceptor, qclass: QualifiedClass|undefined, info: DiagnosticInfo<N>, javaInterop: JavaInteropService | undefined, wsManager: BBjWorkspaceManager): void {
     if(!qclass) {
         return;
     }
@@ -28,7 +30,10 @@ export function checkClassReference<N extends AstNode>(accept: ValidationAccepto
     if(!klass) {
         // The type reference resolved to nothing. Flag it as unresolvable (#438), but only when
         // it is safe to conclude the name is genuinely invalid rather than "interop is down".
-        warnUnresolvableType(accept, qclass, info, javaInterop);
+        // A class in a tokenized file is already covered by the warning on its USE (#764).
+        if(!isTokenizedClass(qclass, wsManager)) {
+            warnUnresolvableType(accept, qclass, info, javaInterop);
+        }
         return;
     }
     const uriOfUsage = AstUtils.getDocument(qclass).uri.fsPath;

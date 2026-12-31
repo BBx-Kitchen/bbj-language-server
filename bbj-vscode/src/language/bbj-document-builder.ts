@@ -12,7 +12,7 @@ import { JavaSyntheticDocUri } from "./java-interop.js";
 import { BBjClassNamePattern, BBjPathPattern, collectAllUseStatements } from "./bbj-scope.js";
 import { normalize, join } from "path";
 import { containedPrefixCandidates } from "./path-containment.js";
-import { programPathCandidates } from "./program-path-resolution.js";
+import { programPathCandidates, programWorkingDirectory } from "./program-path-resolution.js";
 import { accessSync } from "fs";
 import { logger } from './logger.js';
 import { USE_FILE_NOT_RESOLVED_PREFIX } from './bbj-validator.js';
@@ -157,6 +157,8 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
     private importDepth = 0;
     private static readonly MAX_IMPORT_DEPTH = 10;
     private isImportingBBjDocuments = false;
+    /** Uris whose recorded state in the workspace manager changed; their users still need a relink (#764). */
+    private readonly changedUseTargets = new Set<string>();
 
     /**
      * Counts overridden `buildDocuments()` calls that are still running their
@@ -339,6 +341,11 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
         const buildableChanged = changed.filter(uri => isBuildableDocumentUri(uri, this.textDocuments, this.serviceRegistry));
         if (buildableChanged.length === 0 && deleted.length === 0) {
             return;
+        }
+        if (!this.isImportingBBjDocuments) {
+            // Langium only knows deleted documents. The build below ends in the USE import, which
+            // relinks the users of a deleted tokenized file.
+            deleted.forEach(uri => this.recordUnloadedUseTarget(uri, undefined));
         }
         await super.update(buildableChanged, deleted, cancelToken);
     }
@@ -1172,8 +1179,13 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
         if (erroring.length === 0) {
             return false;
         }
+        return this.namesChangedFile(document, erroring, changedUris);
+    }
+
+    /** True when a USE of `document`, or one of `references`, names a file among `changedUris`. */
+    private namesChangedFile(document: LangiumDocument, references: LangiumDocument['references'], changedUris: Set<string>): boolean {
         const namedPaths = new Set<string>();
-        for (const ref of erroring) {
+        for (const ref of references) {
             const qualified = ref.$refText?.match(BBjClassNamePattern);
             if (qualified) {
                 namedPaths.add(qualified[1]);
@@ -1268,16 +1280,27 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
             // gets loaded. The depth guard above prevents infinite recursion.
             // Keyed by directory and path: the same path can name different files when two
             // loose files in different directories use it.
-            const bbjImports = new Map<string, { importPath: string, looseDirectory: string | undefined }>();
+            const bbjImports = new Map<string, { importPath: string, looseDirectory: string | undefined, workspaceDirectory: string | undefined, load: boolean }>();
             for (const document of documents) {
                 await interruptAndCheck(cancelToken);
                 const looseDirectory = bbjWsManager.looseWorkingDirectory(document.uri, this.textDocuments)?.fsPath;
+                const workspaceDirectory = looseDirectory || document.uri.scheme !== 'file' || bbjWsManager.isClosedLibraryDocument(document.uri, this.textDocuments)
+                    ? undefined
+                    : programWorkingDirectory(document.uri, bbjWsManager.getWorkspaceFolderUris()).fsPath;
+                const importKey = (path: string) => `${looseDirectory ?? workspaceDirectory ?? ''}\n${path}`;
                 AstUtils.streamAllContents(document.parseResult.value).filter(isUse).forEach((use: Use) => {
                     if (use.bbjFilePath) {
                         const cleanPath = use.bbjFilePath.match(BBjPathPattern)![1];
-                        bbjImports.set(`${looseDirectory ?? ''}\n${cleanPath}`, { importPath: cleanPath, looseDirectory });
+                        bbjImports.set(importKey(cleanPath), { importPath: cleanPath, looseDirectory, workspaceDirectory, load: true });
                     }
                 })
+                // An inline `::path::Class` loads nothing, but its file can be tokenized (#764).
+                for (const reference of document.references) {
+                    const inlinePath = reference.error && reference.$refText?.match(BBjClassNamePattern)?.[1];
+                    if (inlinePath && !bbjImports.has(importKey(inlinePath))) {
+                        bbjImports.set(importKey(inlinePath), { importPath: inlinePath, looseDirectory, workspaceDirectory, load: false });
+                    }
+                }
             }
 
             const documentFactory = this.langiumDocumentFactory;
@@ -1285,7 +1308,11 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
             const fsProvider = this.fileSystemProvider;
 
             const addedDocuments: URI[] = []
-            for (const { importPath, looseDirectory } of bbjImports.values()) {
+            const removedDocuments: URI[] = []
+            for (const { importPath, looseDirectory, workspaceDirectory, load } of bbjImports.values()) {
+                if (workspaceDirectory && await this.isUnindexedTokenizedFile(workspaceDirectory, importPath)) {
+                    continue; // BBj takes this file, so PREFIX is not searched
+                }
                 let docFileData;
                 // Only candidates that lie inside the PREFIX root they were resolved
                 // against are ever opened (issue #526) -- a `..` escape or an absolute path
@@ -1308,6 +1335,7 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
                         break; // early stop iterating prefixes when file is found
                     } catch {
                         // File not found at this prefix, try next
+                        this.recordUnloadedUseTarget(prefixedPath, undefined);
                     }
                 }
                 if (!docFileData) {
@@ -1319,6 +1347,23 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
                     // error in the output channel for workspaces with tokenized files.
                     if (docFileData.text.startsWith(TOKENIZED_BBJ_MAGIC_TEXT)) {
                         logger.debug(`Skipping binary/tokenized file: ${docFileData.uri.fsPath}`);
+                        const loaded = langiumDocuments.getDocument(docFileData.uri);
+                        if (loaded) {
+                            if (!bbjWsManager.isClosedLibraryDocument(loaded.uri, this.textDocuments)
+                                || loaded.textDocument.getText().startsWith(TOKENIZED_BBJ_MAGIC_TEXT)) {
+                                continue; // the document itself tells what the file is
+                            }
+                            // The source was replaced by a tokenized file since it was loaded.
+                            removedDocuments.push(loaded.uri);
+                        }
+                        this.recordUnloadedUseTarget(docFileData.uri, true);
+                        continue;
+                    }
+                    // Source that stays unloaded is recorded as such: it still hides a tokenized
+                    // file further down PREFIX.
+                    const staysUnloaded = !load && !langiumDocuments.hasDocument(docFileData.uri);
+                    this.recordUnloadedUseTarget(docFileData.uri, staysUnloaded ? false : undefined);
+                    if (!load) {
                         continue;
                     }
                     // PREFIX programs often have no .bbj extension (#688)
@@ -1336,8 +1381,8 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
                     // else: already loaded, skip
                 }
             }
-            if (addedDocuments.length > 0) {
-                await this.update(addedDocuments, [], cancelToken);
+            if (addedDocuments.length > 0 || removedDocuments.length > 0) {
+                await this.update(addedDocuments, removedDocuments, cancelToken);
                 // Recursively load transitive USE dependencies from the newly-added
                 // external documents. For example, if workspace file uses BBjGridExWidget.bbj
                 // (loaded from PREFIX), and BBjGridExWidget.bbj uses GxOptions.bbj, then
@@ -1347,6 +1392,9 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
                     await this.addImportedBBjDocuments(newDocs, options, cancelToken);
                 }
             }
+            if (isOutermostCall) {
+                await this.relinkUsersOfChangedUseTargets(cancelToken);
+            }
         } finally {
             if (isOutermostCall) {
                 this.isImportingBBjDocuments = false;
@@ -1354,6 +1402,56 @@ export class BBjDocumentBuilder extends DefaultDocumentBuilder {
             this.importDepth--;
         }
     };
+
+    private recordUnloadedUseTarget(uri: URI, tokenized: boolean | undefined): void {
+        const wsManager = this.wsManager();
+        if (wsManager instanceof BBjWorkspaceManager && wsManager.recordUnloadedUseTarget(uri, tokenized)) {
+            this.changedUseTargets.add(uri.toString());
+        }
+    }
+
+    /**
+     * Looks at a workspace file that a USE names and the workspace traversal did not index, such
+     * as one without an extension or in an excluded folder. Only the kind of the file is recorded;
+     * source is not loaded. True when the file is tokenized.
+     */
+    private async isUnindexedTokenizedFile(workspaceDirectory: string, importPath: string): Promise<boolean> {
+        const [candidate] = containedPrefixCandidates([workspaceDirectory], importPath);
+        const uri = candidate ? URI.file(candidate) : undefined;
+        if (!uri || this.langiumDocuments.hasDocument(uri)) {
+            return false;
+        }
+        let tokenized: boolean | undefined;
+        try {
+            if (await this.fileSystemProvider.exists(uri)) {
+                tokenized = (await this.fileSystemProvider.readFile(uri)).startsWith(TOKENIZED_BBJ_MAGIC_TEXT);
+            }
+        } catch {
+            // Not a readable file: BBj would go on to PREFIX
+        }
+        this.recordUnloadedUseTarget(uri, tokenized);
+        return tokenized === true;
+    }
+
+    /**
+     * Relinks and revalidates after a file that a USE names was found to be tokenized, or no
+     * longer is. Besides the documents that name it, those with linking errors are included, as
+     * for every other import: a tokenized class can reach them through a third file. Validates like
+     * an update, not like the build around it: the startup build has no validation at all.
+     */
+    private async relinkUsersOfChangedUseTargets(cancelToken: CancellationToken): Promise<void> {
+        if (this.changedUseTargets.size === 0) {
+            return;
+        }
+        const changedUris = new Set(this.changedUseTargets);
+        const users = this.langiumDocuments.all.filter(document =>
+            this.shouldRelink(document, changedUris) || this.namesChangedFile(document, document.references, changedUris)
+        ).toArray();
+        // Nothing can be cancelled between here and the reset, so no user is ever forgotten.
+        this.changedUseTargets.clear();
+        users.forEach(document => this.resetToState(document, DocumentState.ComputedScopes));
+        await super.buildDocuments(users, this.updateBuildOptions, cancelToken);
+    }
 
     /**
      * After addImportedBBjDocuments loads and indexes external PREFIX-resolved files,
