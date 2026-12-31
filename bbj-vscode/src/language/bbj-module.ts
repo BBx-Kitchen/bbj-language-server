@@ -32,6 +32,7 @@ import { BBjInlayHintProvider } from './bbj-inlay-hint-provider.js';
 import { BBjCstNodeBuilder } from './bbj-cst-node-builder.js';
 import { BbjLexer } from './bbj-lexer.js';
 import { BbjLinker } from './bbj-linker.js';
+import { skipAlternativesInErrors } from './bbj-no-alternative-error.js';
 import { BBjNodeKindProvider } from './bbj-node-kind.js';
 import { BBjAstNodeDescriptionProvider } from './bbj-nodedescription-provider.js';
 import { BbjNameProvider, BbjScopeProvider } from './bbj-scope.js';
@@ -181,6 +182,7 @@ function createBBjParser(services: LangiumServices): LangiumParser {
     // Langium keeps the builder private and has no service for it.
     (parser as unknown as { nodeBuilder: CstNodeBuilder }).nodeBuilder = new BBjCstNodeBuilder();
     overrideAmbiguityLogging(parser);
+    skipAlternativesInErrors(parser);
     parser.finalize();
     return parser;
 }
@@ -197,6 +199,7 @@ function createBBjCompletionParser(services: LangiumServices): LangiumCompletion
     const parser = new BBjCompletionParser(services);
     createParser(grammar, parser, lexer.definition);
     overrideAmbiguityLogging(parser);
+    skipAlternativesInErrors(parser);
     parser.finalize();
     return parser;
 }
