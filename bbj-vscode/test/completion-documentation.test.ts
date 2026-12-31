@@ -75,4 +75,31 @@ declare Calc c!
         const leaked = items.filter(i => i.detail !== undefined && /^[A-Z][A-Za-z]*(Decl|Class|Assignment|Statement|Ref)$/.test(i.detail));
         expect(leaked.map(i => `${i.label}: ${i.detail}`)).toEqual([]);
     });
+
+    test('this!, super! and a redeclared field are offered once after #, for the innermost class', async () => {
+        const items = await completeAt(`
+class public Base
+classend
+class public Shape extends Base
+    field public BBjNumber size
+    method public void draw(BBjNumber p_x)
+    methodend
+classend
+class public Circle extends Shape
+    field public BBjString size
+    method public void draw(BBjString p_x)
+    methodend
+    method public void run()
+        print #
+        x = 1
+    methodend
+classend
+`, 'print #');
+        const details = (label: string) => items.filter(i => i.label === label).map(i => i.detail);
+        expect(details('this!')).toEqual(['class Circle']);
+        expect(details('super!')).toHaveLength(1);
+        expect(details('size')).toEqual(['BBjString size']);
+        // Overloads stay: their parameters tell them apart
+        expect(details('draw(p_x)')).toEqual(['draw(BBjString p_x)', 'draw(BBjNumber p_x)']);
+    });
 });
