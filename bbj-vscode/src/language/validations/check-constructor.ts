@@ -5,6 +5,7 @@
  */
 import { ValidationAcceptor } from 'langium';
 import { getClass } from '../bbj-nodedescription-provider.js';
+import { joinContinuationLines } from '../continuation-lines.js';
 import { ConstructorCall, isBbjClass, isMethodDecl, MethodDecl } from '../generated/ast.js';
 
 /**
@@ -71,6 +72,6 @@ function isArrayConstruction(call: ConstructorCall): boolean {
     if (!callNode || !klassNode) {
         return false;
     }
-    const afterClass = callNode.text.slice(klassNode.end - callNode.offset).trimStart();
+    const afterClass = joinContinuationLines(callNode.text.slice(klassNode.end - callNode.offset)).trimStart();
     return afterClass.startsWith('[');
 }

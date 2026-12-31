@@ -1,5 +1,6 @@
 import { AstNode, GenericAstNode } from "langium";
 import { CommentProvider } from "langium";
+import { joinContinuationLines } from "./continuation-lines.js";
 import { CommentStatement, isBBjClassMember, isBbjClass, isCommentStatement } from "./generated/ast.js";
 
 export class BBjCommentProvider implements CommentProvider {
@@ -66,5 +67,5 @@ export class BBjCommentProvider implements CommentProvider {
 }
 
 function cutRemKeyword(comment: CommentStatement) {
-    return comment.$cstNode?.text?.slice(3)?.trim();
+    return joinContinuationLines(comment.$cstNode?.text ?? '').slice(3).trim();
 }

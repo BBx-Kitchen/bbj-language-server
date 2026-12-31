@@ -1,6 +1,7 @@
 import { AstNode } from 'langium';
 import { getFQNFullname } from './bbj-nodedescription-provider.js';
 import { TypeInferer } from './bbj-type-inferer.js';
+import { joinContinuationLines } from './continuation-lines.js';
 import { isArrayDecl, isAssignment, isBbjClass, isClass, isDefFunction, isEnterStatement, isFieldDecl, isJavaClass, isMethodDecl, isSymbolRef, isVariableDecl } from './generated/ast.js';
 
 /** Longest DIM text shown in a variable hover; a template can be long. */
@@ -23,7 +24,7 @@ export function variableHover(node: AstNode, inferer: TypeInferer): { header: st
     }
     // ArrayDecl is a VariableDecl too: test it first.
     if (isArrayDecl(node)) {
-        const dimText = node.$cstNode?.text;
+        const dimText = joinContinuationLines(node.$cstNode?.text ?? '');
         return {
             header: `${suffixType(node.name)} ${node.name}`,
             body: dimText ? codeSpan(`DIM ${truncate(dimText, MAX_DIM_TEXT)}`) : undefined

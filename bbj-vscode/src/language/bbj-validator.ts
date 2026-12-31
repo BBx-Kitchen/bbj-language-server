@@ -21,6 +21,7 @@ import { registerUnknownJavaMemberChecks } from './validations/check-unknown-jav
 import { checkLineBreaks, getPreviousNode } from './validations/line-break-validation.js';
 import { NegativeLabelIdList } from './constants.js';
 import { getClass, getFQNFullname } from './bbj-nodedescription-provider.js';
+import { continuedLines, joinContinuationLines } from './continuation-lines.js';
 import { isTokenizedClass, tokenizedFileMessage } from './tokenized-classes.js';
 
 // Configuration for type resolution warnings
@@ -284,19 +285,10 @@ export class BBjValidator {
         if (!node.$cstNode) {
             return;
         }
-        // Decide from the CST, not from a raw-text scan: findLeafNodeAtOffset resolves the
-        // preceding leaf against the same tokenized (lexer-rewritten) offsets every CST node
-        // already lives in, so tree lookup stays correct through a ':'-continuation join --
-        // unlike indexing node.$cstNode.root.fullText (the ORIGINAL, pre-rewrite document text)
-        // with an offset that comes from that rewritten text, which is what produced the false
-        // alarms here. The leaf's own tokenType.name is decided once, at tokenize time against
-        // that same rewritten text, so it stays trustworthy post-join too -- unlike the leaf's
-        // own .text, which is (like .root.fullText) sliced from the ORIGINAL text and therefore
-        // corrupted exactly where a join happened. .range stays comparable between nodes because
-        // every node's range is computed from the SAME rewritten-text token stream.
         const previousLeaf = findLeafNodeAtOffset(node.$cstNode.root, node.$cstNode.offset - 1);
-        const commentStartsNewLine = previousLeaf === undefined
-            || previousLeaf.range.end.line < node.$cstNode.range.start.line;
+        // A ':' continuation line is part of the line before it, so it does not separate.
+        const line = continuedLines(document.textDocument).first[node.$cstNode.range.start.line];
+        const commentStartsNewLine = previousLeaf === undefined || previousLeaf.range.end.line < line;
         const separatedByStatementSeparator = previousLeaf?.tokenType.name === ';';
         // A statement legally begins right after a then-branch or an else-branch keyword, the
         // same precedent isStandaloneStatement already relies on for a preceding label.
@@ -472,10 +464,8 @@ export class BBjValidator {
     }
 
     checkSymbolicLabelRef(ele: SymbolicLabelRef, accept: ValidationAcceptor): void {
-        const nodeText = ele.$cstNode?.text;
-        // currently when using ':', see #214, node text may be shifted, that why
-        // we check for the first character to avoid false positives
-        if (nodeText && nodeText.startsWith('*') && nodeText.search(/\s/) !== -1) {
+        const nodeText = joinContinuationLines(ele.$cstNode?.text ?? '');
+        if (nodeText.search(/\s/) !== -1) {
             accept('error', 'Symbolic label reference may not contain whitespace.', { node: ele });
         }
     }

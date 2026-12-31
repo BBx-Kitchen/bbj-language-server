@@ -2,6 +2,7 @@ import { AstNode, AstUtils, CstNode, GrammarUtils, TextDocument, ValidationAccep
 import { Range } from 'vscode-languageserver-types';
 import { findLeafNodeAtOffset } from "../bbj-validator.js";
 import { LINE_BREAK_DIAGNOSTIC_CODE } from "../bbj-diagnostic-reconciliation.js";
+import { continuedLines, joinContinuationLines } from "../continuation-lines.js";
 import { CompoundStatement, ElseStatement, IfEndStatement, IfStatement, isArrayDeclarationStatement, isBbjClass, isCommentStatement, isCompoundStatement, isDefFunction, isDefReturn, isElseStatement, isFieldDecl, isForStatement, isIfEndStatement, isIfStatement, isLabelDecl, isLetStatement, isLibMember, isMethodDecl, isParameterDecl, isProgram, isSingleStatement, isStatement, isSwitchStatement, Statement } from "../generated/ast.js";
 
 type LineBreakMask = {
@@ -276,7 +277,13 @@ function compoundStatementLineBreaks(): LineBreakConfig<CompoundStatement> {
 }
 
 function isSameLine(node: AstNode, other: AstNode): boolean {
-    return node.$cstNode?.range.start.line === other.$cstNode?.range.start.line;
+    return firstLineOf(node) === firstLineOf(other);
+}
+
+/** The line a node starts on, or the line that one continues with `:`. */
+function firstLineOf(node: AstNode): number | undefined {
+    return node.$cstNode
+        && continuedLines(AstUtils.getDocument(node).textDocument).first[node.$cstNode.range.start.line];
 }
 
 function previousStatement(statement: Statement): Statement | undefined {
@@ -364,12 +371,12 @@ function hasLinebreakBefore(node: CstNode, textDocument: TextDocument): boolean 
     const nodeStart = node.range.start;
     const textRange: Range = {
         start: {
-            line: nodeStart.line,
+            line: continuedLines(textDocument).first[nodeStart.line],
             character: 0
         },
         end: nodeStart
     };
-    const text = textDocument.getText(textRange);
+    const text = joinContinuationLines(textDocument.getText(textRange));
     return lineStartRegex.test(text);
 }
 
@@ -378,10 +385,10 @@ function hasLinebreakAfter(node: CstNode, textDocument: TextDocument): boolean {
     const textRange: Range = {
         start: nodeEnd,
         end: {
-            line: nodeEnd.line + 1,
+            line: continuedLines(textDocument).last[nodeEnd.line] + 1,
             character: 0
         }
     };
-    const text = textDocument.getText(textRange);
+    const text = joinContinuationLines(textDocument.getText(textRange));
     return lineEndRegex.test(text);
 }

@@ -7,6 +7,7 @@ import type { BBjWorkspaceManager } from "./bbj-ws-manager.js";
 import { CancellationToken, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Range } from "vscode-languageserver";
 import { isJavaClass, isMemberCall, isSymbolRef } from "./generated/ast.js";
 import { isInstanceAccessAssignment } from "./bbj-scope.js";
+import { firstContinuedLine } from "./continuation-lines.js";
 import { END_OF_LINE_CHARACTER } from "./lsp-position.js";
 import { followsFromTokenizedFile, tokenizedFileMessage, tokenizedFileOfInlineReference, tokenizedFilesInUse } from "./tokenized-classes.js";
 import {
@@ -22,7 +23,8 @@ import {
     isDowngradedSyntaxWarning,
     isVerdictForVersion,
     rememberLangiumDiagnostics,
-    setVerdictState
+    setVerdictState,
+    type LineTextLookup
 } from "./bbj-diagnostic-reconciliation.js";
 import {
     clearContentChanges,
@@ -255,13 +257,14 @@ export function composeOnSaveDiagnostics(input: KeptCheckComposition): Diagnosti
     });
 }
 
-export function mergeDiagnostics(langiumDiags: Diagnostic[], cplDiags: Diagnostic[]): Diagnostic[] {
+/** `lineText` reads the text `langiumDiags` belong to; with it, the lines of a `:`-continued statement count as one. */
+export function mergeDiagnostics(langiumDiags: Diagnostic[], cplDiags: Diagnostic[], lineText: LineTextLookup = () => ''): Diagnostic[] {
     const result: Diagnostic[] = [...langiumDiags];
 
     for (const cplDiag of cplDiags) {
-        const cplLine = cplDiag.range.start.line;
+        const cplLine = firstContinuedLine(cplDiag.range.start.line, lineText);
         const matchIdx = result.findIndex(
-            d => d.range.start.line === cplLine && d.source !== 'BBjCPL'
+            d => firstContinuedLine(d.range.start.line, lineText) === cplLine && d.source !== 'BBjCPL'
         );
 
         if (matchIdx >= 0) {

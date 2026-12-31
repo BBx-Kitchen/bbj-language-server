@@ -31,7 +31,7 @@ describe('Lexer tests', () => {
         expect(result.tokens[2].startOffset).toBe(afterIndex);
     });
 
-    test('Joins split lines preserve offset with empty line', () => {
+    test('Joins split lines and keeps empty lines', () => {
         const text = `
 if sys = "1" then
 : goto *NEXT
@@ -40,16 +40,14 @@ PRINT "After"
 
 `;
         const expectedSplitJoin = `
-if sys = "1" then goto *NEXT goto *BREAK  
-
-
+if sys = "1" then goto *NEXT goto *BREAK
 PRINT "After"
 
 
 `;
-        const tokenizedText = (lexer as TestableBBjLexer).prepareLineSplitter(text);
-        expect(tokenizedText.length).toBe(expectedSplitJoin.length);
-        expect(tokenizedText).toBe(expectedSplitJoin);
+        expect((lexer as TestableBBjLexer).prepareLineSplitter(text)).toBe(expectedSplitJoin);
+        const after = lexer.tokenize(text).tokens.find(t => t.image === '"After"');
+        expect(after?.startOffset).toBe(text.indexOf('"After"'));
     });
 
     test('P61-D2-006: mixed CRLF/LF line endings preserve token offsets against the original text', () => {
