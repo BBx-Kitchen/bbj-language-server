@@ -1,5 +1,5 @@
 import { AstNode, AstNodeDescription, AstUtils, GrammarAST, isJSDoc, MaybePromise, ReferenceInfo, UriUtils } from "langium";
-import type { AstNodeLocator, CommentProvider, FileSystemProvider, LangiumDocument, LangiumDocumentFactory, LangiumDocuments } from "langium";
+import type { AstNodeLocator, CommentProvider, FileSystemProvider, LangiumDocument, LangiumDocumentFactory, LangiumDocuments, Stream } from "langium";
 import { CompletionAcceptor, CompletionContext, CompletionValueItem, DefaultCompletionProvider, NextFeature } from "langium/lsp";
 import { CancellationToken, CompletionItem, CompletionItemKind, CompletionItemTag, CompletionList, CompletionParams, TextEdit } from "vscode-languageserver";
 import { URI } from "vscode-uri";
@@ -132,6 +132,18 @@ export class BBjCompletionProvider extends DefaultCompletionProvider {
         if (!memberDropLabels.getStore() && this.isClassCrossReference(next.feature) && this.isTypeReferencePosition(context)) {
             await this.completeAutoImportClasses(context, offered, acceptor, completionRequestToken.getStore());
         }
+    }
+
+    /**
+     * One candidate per name and type, the innermost first: `this!` is in the scope of the class
+     * and of each BBj superclass. Langium merges only items with the same detail, and the detail
+     * is the declaration, which differs. Overloads (functions) and events keep their own detail.
+     */
+    protected override getReferenceCandidates(refInfo: ReferenceInfo, context: CompletionContext): Stream<AstNodeDescription> {
+        return super.getReferenceCandidates(refInfo, context).distinct(candidate =>
+            isFunctionNodeDescription(candidate) || candidate.type === LibEventType.$type
+                ? candidate
+                : `${candidate.type}_${candidate.name}`);
     }
 
     /** True if the cross-reference being completed targets a `Class` (BBj or Java type reference). */
